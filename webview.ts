@@ -66,8 +66,8 @@ function render() {
       let r = `<div class="frag ins" data-block="${id}">`;
       for (let i = 0; i < n; i++) {
         const [oh, mh] = hlPair(b.oLines[i], b.mLines[i]);
-        l += line(b.oStart + i, oh, 'del');
-        r += line(b.mStart + i, mh, 'ins');
+        l += line(b.oStart + i, oh, 'edit');
+        r += line(b.mStart + i, mh, 'edit');
       }
       for (let i = n; i < b.oLines.length; i++) l += plainLine(b.oStart + i, b.oLines[i], 'del');
       for (let i = n; i < b.mLines.length; i++) r += plainLine(b.mStart + i, b.mLines[i], 'ins');
@@ -262,16 +262,16 @@ function drawConnectors() {
       if (rightVisible) { y1R = y1R; y2R = y2R; } else { y1R = cy1R; y2R = cy2R; }
       const col =
         b.type === 'replace'
-          ? 'rgba(214,180,90,.55)'
+          ? 'rgba(84,120,160,.7)'
           : b.type === 'delete'
             ? 'rgba(244,135,113,.55)'
-            : 'rgba(84,120,160,.7)';
+            : 'rgba(81,201,102,.7)';
       const fillCol =
         b.type === 'replace'
-          ? 'rgba(214,180,90,.08)'
+          ? 'rgba(58,90,120,.18)'
           : b.type === 'delete'
             ? 'rgba(244,135,113,.08)'
-            : 'rgba(58,90,120,.18)';
+            : 'rgba(81,201,102,.1)';
       const mkLine = (x1: number, y1: number, x2: number, y2: number) => {
         const t = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         t.setAttribute('x1', String(x1)); t.setAttribute('y1', String(y1));
