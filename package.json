@@ -2,7 +2,7 @@
   "name": "vscode-intellij-diff",
   "displayName": "IntelliJ-Like Diff",
   "description": "Side-by-side diff with synchronized scroll and connector lines, like IntelliJ IDEA.",
-  "version": "0.11.10",
+  "version": "0.11.11",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -22,7 +22,7 @@
     "commands": [
       {
         "command": "intellijDiff.open",
-        "title": "IntelliJ Diff: Compare With Clipboard/File…"
+        "title": "IntelliJ Diff: Compare With Clipboard/File\u2026"
       },
       {
         "command": "intellijDiff.openWithHEAD",

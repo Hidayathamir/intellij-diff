@@ -97,7 +97,8 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.file .meta{flex:0 0 auto;margin-left:auto;font-size:11px;font-weight:400;padding-right:2px}' +
     '.cM{color:var(--vscode-gitDecoration-modifiedResourceForeground,#e2c08d)}.cA{color:var(--vscode-gitDecoration-addedResourceForeground,#73c991)}.cD{color:var(--vscode-gitDecoration-deletedResourceForeground,#f48771)}.cU{color:var(--vscode-gitDecoration-untrackedResourceForeground,#73c991)}' +
-    '.file .act,.grphead .act{display:none;flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px}' +
+    '.file .act{display:none;flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px}' +
+    '.grphead .act{flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px}' +
     '.file:hover .act{display:block}' +
     '.file:hover .act,.grphead:hover .act{opacity:1}' +
     '.file .act:hover,.grphead .act:hover{background:var(--vscode-toolbar-hoverBackground,#3c3c3c)}' +
