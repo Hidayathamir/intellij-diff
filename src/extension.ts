@@ -82,12 +82,12 @@ function panelHtml(webview: vscode.Webview): string {
     'var list=document.getElementById("list"),statusEl=document.getElementById("status"),msg=document.getElementById("msg"),btn=document.getElementById("commitBtn");' +
     'function setStatus(t,err){statusEl.textContent=t;statusEl.className=err?"err":"";}' +
     'function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}' +
-    'function render(files){' +
-    ' if(!files.length){list.innerHTML="<div class=empty>No changed files</div>";return;}' +
-    ' list.innerHTML=files.map(function(f){var c=(f.code||"?").toUpperCase();var cls="cU";if(c.indexOf("D")>=0)cls="cD";else if(c.indexOf("A")>=0)cls="cA";else if(c.indexOf("R")>=0)cls="cR";else if(c.indexOf("M")>=0)cls="cM";' +
-    ' var i=f.rel.lastIndexOf("/");var base=i>=0?f.rel.slice(i+1):f.rel;var dir=i>=0?f.rel.slice(0,i+1):"";' +
-    ' return "<div class=file data-path=\""+esc(f.fsPath)+"\" title=\""+esc(f.rel)+"\"><span class=\"code "+cls+"\">"+esc(c)+"</span><span class=rel><span class=dir>"+esc(dir)+"</span>"+esc(base)+"</span></div>";}).join("");' +
-    ' list.querySelectorAll(".file").forEach(function(el){el.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:el.getAttribute("data-path")});});});}' +
+    'function render(files){list.innerHTML="";if(!files.length){var e0=document.createElement("div");e0.className="empty";e0.textContent="No changed files";list.appendChild(e0);return;}' +
+    'files.forEach(function(f){var c=(f.code||"?").toUpperCase();var cls="cU";if(c.indexOf("D")>=0)cls="cD";else if(c.indexOf("A")>=0)cls="cA";else if(c.indexOf("R")>=0)cls="cR";else if(c.indexOf("M")>=0)cls="cM";' +
+    'var row=document.createElement("div");row.className="file";row.title=f.rel;row.setAttribute("data-path",f.fsPath);' +
+    'var s1=document.createElement("span");s1.className="code "+cls;s1.textContent=c;row.appendChild(s1);' +
+    'var s2=document.createElement("span");s2.className="rel";var i=f.rel.lastIndexOf("/");if(i>=0){var sd=document.createElement("span");sd.className="dir";sd.textContent=f.rel.slice(0,i+1);s2.appendChild(sd);s2.appendChild(document.createTextNode(f.rel.slice(i+1)));}else{s2.textContent=f.rel;}' +
+    'row.appendChild(s2);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});list.appendChild(row);});}' +
     'window.addEventListener("message",function(ev){var m=ev.data;if(!m)return;' +
     ' if(m.type==="files")render(m.files||[]);' +
     ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing…",false);}' +
@@ -109,6 +109,7 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
     view.onDidChangeVisibility(() => { if (view.visible) void this.pushFiles(); });
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')] };
     view.webview.html = panelHtml(view.webview);
+    void this.pushFiles();
     view.webview.onDidReceiveMessage(async (m: any) => {
       if (!m) return;
       if (m.type === 'ready' || m.type === 'refresh') await this.pushFiles();
