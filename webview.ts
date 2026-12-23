@@ -32,7 +32,6 @@ function hlPair(a: string, b: string): [string, string] {
   ];
 }
 
-let showConnectors = true;
 
 function line(num: number | null, htmlContent: string, cls: string): string {
   return `<div class="line ${cls}"><span class="num">${num === null ? '' : num + 1}</span><span class="code">${htmlContent || ' '}</span></div>`;
@@ -213,7 +212,7 @@ function drawConnectors() {
     svg.setAttribute('width', String(w));
     svg.setAttribute('height', String(h));
     svg.innerHTML = '';
-    if (!showConnectors || !w || !h) return;
+    if (!w || !h) return;
     const br = bodyEl.getBoundingClientRect();
     const rel = (r: DOMRect) => ({
       left: r.left - br.left,
@@ -303,32 +302,6 @@ function drawConnectors() {
   });
 }
 
-(document.getElementById('wrapLines') as HTMLInputElement).addEventListener('change', (e) => {
-  const on = (e.target as HTMLInputElement).checked;
-  bodyEl.classList.toggle('wrap', on);
-  setTimeout(drawConnectors, 30);
-});
-(document.getElementById('connectorsChk') as HTMLInputElement).addEventListener('change', (e) => {
-  showConnectors = (e.target as HTMLInputElement).checked;
-  drawConnectors();
-});
-window.addEventListener('resize', drawConnectors);
-document.getElementById('btnAlign')?.addEventListener('click', () => alignPanes());
-document.getElementById('btnSide')!.addEventListener('click', function (this: HTMLElement) {
-  this.classList.add('active');
-  document.getElementById('btnInline')!.classList.remove('active');
-  bodyEl.classList.remove('inline');
-  panesEl.classList.remove('inline');
-  setTimeout(drawConnectors, 30);
-});
-document.getElementById('btnInline')!.addEventListener('click', function (this: HTMLElement) {
-  this.classList.add('active');
-  document.getElementById('btnSide')!.classList.remove('active');
-  bodyEl.classList.add('inline');
-  panesEl.classList.add('inline');
-  setTimeout(drawConnectors, 30);
-});
-
 function alignPanes() {
   const leftPane = panesEl.querySelector('.pane.left') as HTMLElement | null;
   const rightPane = panesEl.querySelector('.pane.right') as HTMLElement | null;
@@ -339,8 +312,6 @@ function alignPanes() {
   const rMap = counterpart(rTop, false);
   syncing = true;
   if (lMap >= 0 && rMap >= 0) {
-    // Both tops have counterparts: move the pane with the smaller mapped
-    // line forward to the further pane's counterpart (max-line anchor).
     if (lMap >= rTop) scrollPaneToLine(rightPane, lMap);
     else scrollPaneToLine(leftPane, rMap);
     locked = true;
@@ -351,7 +322,6 @@ function alignPanes() {
     scrollPaneToLine(leftPane, rMap);
     locked = true;
   } else {
-    // No counterpart for either top line: align by line number as fallback.
     const target = Math.max(lTop, rTop);
     scrollPaneToLine(leftPane, target);
     scrollPaneToLine(rightPane, target);
