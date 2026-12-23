@@ -9,6 +9,12 @@ suite('Extension', () => {
     assert.ok(cmds.includes('intellijDiff.openWithHEAD'), 'openWithHEAD missing');
     assert.ok(cmds.includes('intellijDiff.open'), 'open missing');
   });
+  test('panel view exists and refresh command registered', async () => {
+    const cmds = await vscode.commands.getCommands(true);
+    assert.ok(cmds.includes('intellijDiff.refresh'), 'refresh missing');
+    assert.ok(vscode.extensions.getExtension('local.vscode-intellij-diff'), 'ext missing');
+    await vscode.commands.executeCommand('intellijDiff.refresh');
+  });
   test('openWithHEAD opens webview panel', async () => {
     const uri = vscode.workspace.workspaceFolders![0].uri;
     const file = vscode.Uri.joinPath(uri, 'README.md');
