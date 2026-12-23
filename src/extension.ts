@@ -49,10 +49,10 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: 
   .line .code { flex:1 1 auto; min-width:0; padding:0 8px; white-space:pre; overflow:hidden; text-overflow:ellipsis; }
   #body.wrap .line .code { white-space:pre-wrap; word-break:break-all; overflow:visible; }
   .line.del { background:rgba(244,135,113,.13); }
-  .line.ins { background:rgba(81,201,102,.13); }
+  .line.ins { background:rgba(58,90,120,.55); }
   span.chg { background:rgba(214,180,90,.35); border-radius:2px; }
   .line.del span.chg { background:rgba(244,135,113,.45); }
-  .line.ins span.chg { background:rgba(81,201,102,.4); }
+  .line.ins span.chg { background:rgba(84,120,160,.75); }
   #panes.inline .pane.left, #panes.inline .gutter { display:none; }
   #panes.inline .frag.del { display:none; }
   .toggle { background:#3c3c3c; color:#ddd; border:1px solid #555; border-radius:3px; padding:2px 8px; font-size:11px; cursor:pointer; }

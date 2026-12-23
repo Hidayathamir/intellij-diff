@@ -265,13 +265,13 @@ function drawConnectors() {
           ? 'rgba(214,180,90,.55)'
           : b.type === 'delete'
             ? 'rgba(244,135,113,.55)'
-            : 'rgba(81,201,102,.55)';
+            : 'rgba(84,120,160,.7)';
       const fillCol =
         b.type === 'replace'
           ? 'rgba(214,180,90,.08)'
           : b.type === 'delete'
             ? 'rgba(244,135,113,.08)'
-            : 'rgba(81,201,102,.08)';
+            : 'rgba(58,90,120,.18)';
       const mkLine = (x1: number, y1: number, x2: number, y2: number) => {
         const t = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         t.setAttribute('x1', String(x1)); t.setAttribute('y1', String(y1));
