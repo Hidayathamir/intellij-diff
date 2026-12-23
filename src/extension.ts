@@ -49,93 +49,6 @@ async function openDiffForFile(context: vscode.ExtensionContext, fsPath: string)
   await openDiffPanel(context, fsPath, original, modified);
 }
 
-// --- Native-look SCM (stable APIs only) ---
-type ScmFile = { rel: string; fsPath: string; staged: boolean; deleted: boolean; untracked: boolean };
-async function getScmFiles(repoRoot: string): Promise<ScmFile[]> {
-  try {
-    const { stdout } = await exec('git status --porcelain -z --untracked-files=all', { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 });
-    const parts = stdout.split('\0').filter(Boolean);
-    const out: ScmFile[] = [];
-    for (let i = 0; i < parts.length; i++) {
-      const entry = parts[i]; if (entry.length < 4) continue;
-      const x = entry[0], y = entry[1]; let rel = entry.slice(3);
-      if (x === 'R' || x === 'C' || y === 'R' || y === 'C') { if (i + 1 < parts.length) rel = parts[++i]; }
-      const untracked = x === '?' && y === '?';
-      out.push({ rel, fsPath: path.join(repoRoot, rel), staged: x !== ' ' && x !== '?', deleted: x === 'D' || y === 'D', untracked });
-    }
-    return out;
-  } catch { return []; }
-}
-class FileSCMResource implements vscode.SourceControlResourceState {
-  readonly resourceUri: vscode.Uri;
-  readonly decorations: vscode.SourceControlResourceDecorations;
-  readonly command: vscode.Command;
-  constructor(readonly scmFile: ScmFile, public contextValue: string) {
-    this.resourceUri = vscode.Uri.file(scmFile.fsPath);
-    this.decorations = { strikeThrough: scmFile.deleted, faded: scmFile.untracked };
-    this.command = { title: 'Open Diff', command: 'intellijDiff.openResource', arguments: [this] };
-  }
-}
-class IntelliJScm {
-  readonly provider: vscode.SourceControl;
-  private groups: vscode.SourceControlResourceGroup[] = [];
-  private timer?: ReturnType<typeof setTimeout>;
-  constructor(private context: vscode.ExtensionContext) {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    this.provider = vscode.scm.createSourceControl('intellijDiff', 'IntelliJ Diff', folder?.uri);
-    this.provider.inputBox.placeholder = 'Message (commit with the Commit button above-right)';
-    try {
-      const p: any = this.provider;
-      p.actionButton = {
-        command: { command: 'intellijDiff.commitAction', title: '$(check) Commit', tooltip: 'Commit changes (IntelliJ Diff)' },
-        enabled: true
-      };
-    } catch { /* proposed API unavailable to VSIX: header check button + panel button remain */ }
-  }
-  refresh() {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => { void this.doRefresh(); }, 300);
-  }
-  async doRefresh() {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder) return;
-    const root = await getRepoRoot(folder.uri.fsPath);
-    const files = await getScmFiles(root);
-    const staged = files.filter(f => f.staged);
-    const changes = files.filter(f => !f.staged);
-    const mk = (id: string, label: string, list: ScmFile[], cv: string) => {
-      const g = this.provider.createResourceGroup(id, label);
-      g.resourceStates = list.map(f => new FileSCMResource(f, cv));
-      return g;
-    };
-    const next: vscode.SourceControlResourceGroup[] = [];
-    if (staged.length) next.push(mk('staged', 'Staged Changes', staged, 'staged'));
-    if (changes.length) next.push(mk('changes', 'Changes', changes, 'changes'));
-    for (const old of this.groups) if (!next.includes(old)) old.dispose();
-    this.groups = next;
-    this.provider.count = staged.length + changes.length;
-  }
-  dispose() { for (const g of this.groups) g.dispose(); this.provider.dispose(); }
-}
-async function scmCommit(scm: IntelliJScm) {
-  const msg = scm.provider.inputBox.value.trim();
-  if (!msg) { vscode.window.showWarningMessage('IntelliJ Diff: enter a commit message first.'); return; }
-  const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!folder) { vscode.window.showErrorMessage('IntelliJ Diff: no workspace folder.'); return; }
-  const root = await getRepoRoot(folder.uri.fsPath);
-  try {
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'IntelliJ Diff: committing', cancellable: false }, async () => {
-      await exec('git add -A', { cwd: root, maxBuffer: 10 * 1024 * 1024 });
-      await exec('git commit -m ' + JSON.stringify(msg), { cwd: root, maxBuffer: 10 * 1024 * 1024 });
-    });
-    scm.provider.inputBox.value = '';
-    await scm.doRefresh();
-    vscode.window.showInformationMessage('IntelliJ Diff: committed');
-  } catch (err: any) {
-    const out = String(err?.stdout || '') + String(err?.stderr || '') + String(err?.message || err);
-    vscode.window.showErrorMessage('IntelliJ Diff commit failed: ' + (out.trim().split('\n').slice(0, 2).join(' ') || 'unknown error'));
-  }
-}
 function panelHtml(webview: vscode.Webview): string {
   const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   const csp = "default-src 'none'; style-src " + webview.cspSource + " 'unsafe-inline'; script-src 'nonce-" + nonce + "';";
@@ -355,16 +268,6 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   });
 
-  const scmProvider = new IntelliJScm(context);
-  context.subscriptions.push(scmProvider);
-  void scmProvider.doRefresh();
-  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(() => scmProvider.refresh()));
-  context.subscriptions.push(vscode.window.onDidChangeWindowState((s) => { if (s.focused) scmProvider.refresh(); }));
-  if (watcher) { watcher.onDidChange(() => scmProvider.refresh()); watcher.onDidCreate(() => scmProvider.refresh()); watcher.onDidDelete(() => scmProvider.refresh()); }
-  const cmdScmRefresh = vscode.commands.registerCommand('intellijDiff.scmRefresh', async () => { await scmProvider.doRefresh(); });
-  const cmdCommitAction = vscode.commands.registerCommand('intellijDiff.commitAction', async () => { await scmCommit(scmProvider); });
-  const cmdOpenResource = vscode.commands.registerCommand('intellijDiff.openResource', async (res: FileSCMResource) => { if (res?.scmFile?.fsPath) await openDiffForFile(context, res.scmFile.fsPath); });
-  context.subscriptions.push(cmdScmRefresh, cmdCommitAction, cmdOpenResource);
   context.subscriptions.push(cmdHead, cmdOpen, viewProvider, cmdRefresh, onSave, onFocus, ...(watcher ? [watcher] : []));
 }
 
