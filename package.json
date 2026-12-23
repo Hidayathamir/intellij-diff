@@ -2,7 +2,7 @@
   "name": "vscode-intellij-diff",
   "displayName": "IntelliJ-Like Diff",
   "description": "Side-by-side diff with synchronized scroll and connector lines, like IntelliJ IDEA.",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -14,7 +14,8 @@
   "activationEvents": [
     "onCommand:intellijDiff.open",
     "onCommand:intellijDiff.openWithHEAD",
-    "onView:intellijDiff.panel"
+    "onView:intellijDiff.panel",
+    "onStartupFinished"
   ],
   "main": "./out/extension.js",
   "contributes": {

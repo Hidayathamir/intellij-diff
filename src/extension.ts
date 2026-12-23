@@ -106,6 +106,7 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
   constructor(private context: vscode.ExtensionContext) {}
   resolveWebviewView(view: vscode.WebviewView) {
     this.view = view;
+    view.onDidChangeVisibility(() => { if (view.visible) void this.pushFiles(); });
     view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')] };
     view.webview.html = panelHtml(view.webview);
     view.webview.onDidReceiveMessage(async (m: any) => {
@@ -226,6 +227,18 @@ async function openDiffPanel(context: vscode.ExtensionContext, fsPath: string, o
 }
 
 export async function activate(context: vscode.ExtensionContext) {
+  const provider = new ChangedFilesViewProvider(context);
+  const viewProvider = vscode.window.registerWebviewViewProvider('intellijDiff.panel', provider, { webviewOptions: { retainContextWhenHidden: true } });
+  const cmdRefresh = vscode.commands.registerCommand('intellijDiff.refresh', async () => { await provider.pushFiles(); });
+  let watcher: vscode.FileSystemWatcher | undefined;
+  try {
+    watcher = vscode.workspace.createFileSystemWatcher('**/*');
+    watcher.onDidChange(() => provider.scheduleRefresh());
+    watcher.onDidCreate(() => provider.scheduleRefresh());
+    watcher.onDidDelete(() => provider.scheduleRefresh());
+  } catch { watcher = undefined; }
+  const onSave = vscode.workspace.onDidSaveTextDocument(() => provider.scheduleRefresh());
+  const onFocus = vscode.window.onDidChangeWindowState((s) => { if (s.focused) provider.scheduleRefresh(); });
   const cmdHead = vscode.commands.registerCommand('intellijDiff.openWithHEAD', async (uri?: vscode.Uri) => {
     const target = uri || vscode.window.activeTextEditor?.document.uri;
     if (!target || target.scheme !== 'file') {
@@ -253,16 +266,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   });
 
-  const provider = new ChangedFilesViewProvider(context);
-  const viewProvider = vscode.window.registerWebviewViewProvider('intellijDiff.panel', provider, { webviewOptions: { retainContextWhenHidden: true } });
-  const cmdRefresh = vscode.commands.registerCommand('intellijDiff.refresh', async () => { await provider.pushFiles(); });
-  const watcher = vscode.workspace.createFileSystemWatcher('**/*');
-  watcher.onDidChange(() => provider.scheduleRefresh());
-  watcher.onDidCreate(() => provider.scheduleRefresh());
-  watcher.onDidDelete(() => provider.scheduleRefresh());
-  const onSave = vscode.workspace.onDidSaveTextDocument(() => provider.scheduleRefresh());
-  const onFocus = vscode.window.onDidChangeWindowState((s) => { if (s.focused) provider.scheduleRefresh(); });
-  context.subscriptions.push(cmdHead, cmdOpen, viewProvider, cmdRefresh, watcher, onSave, onFocus);
+  context.subscriptions.push(cmdHead, cmdOpen, viewProvider, cmdRefresh, onSave, onFocus, ...(watcher ? [watcher] : []));
 }
 
 export function deactivate() {}
