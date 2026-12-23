@@ -24,7 +24,7 @@ async function getRepoRoot(fsPath: string): Promise<string> {
     return stdout.trim();
   } catch { return fsPath; }
 }
-type ChangedFile = { code: string; rel: string; fsPath: string };
+type ChangedFile = { code: string; rel: string; fsPath: string; x: string; y: string; staged: boolean };
 async function getChangedFiles(repoRoot: string): Promise<ChangedFile[]> {
   try {
     const { stdout } = await exec('git status --porcelain -z --untracked-files=all', { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 });
@@ -36,7 +36,10 @@ async function getChangedFiles(repoRoot: string): Promise<ChangedFile[]> {
       const code = entry.slice(0, 2);
       let rel = entry.slice(3);
       if ((code.includes('R') || code.includes('C')) && i + 1 < parts.length) { rel = parts[++i]; }
-      out.push({ code: code.trim() || '?', rel, fsPath: path.join(repoRoot, rel) });
+      const x = entry[0], y = entry[1];
+      const staged = x !== ' ' && x !== '?';
+      const disp = y !== ' ' ? y : x === '?' ? '?' : x;
+      out.push({ code: disp, rel, fsPath: path.join(repoRoot, rel), x, y, staged });
     }
     return out;
   } catch { return []; }
@@ -56,47 +59,61 @@ function panelHtml(webview: vscode.Webview): string {
     '<meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<style>' +
-    '*{box-sizing:border-box}body{margin:0;padding:8px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;color:#d4d4d4;background:#252526}' +
-    '#msg{width:100%;height:56px;resize:vertical;background:#3c3c3c;color:#ddd;border:1px solid #555;border-radius:3px;padding:6px;font-family:inherit;font-size:12px}' +
-    '#msg:focus{outline:1px solid #0e639c;border-color:#0e639c}' +
-    '.row{display:flex;gap:6px;margin:8px 0}' +
-    '#commitBtn{flex:1;background:#0e639c;color:#fff;border:none;border-radius:3px;padding:6px;cursor:pointer;font-size:12px}' +
-    '#commitBtn:disabled{opacity:.5;cursor:default}' +
-    '#refreshBtn{background:#3c3c3c;color:#ddd;border:1px solid #555;border-radius:3px;padding:6px 10px;cursor:pointer}' +
-    '#status{color:#81c784;min-height:15px;margin:2px 0 6px;white-space:pre-wrap}' +
+    '*{box-sizing:border-box}html,body{margin:0;padding:0;background:#252526;color:#cccccc;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px}' +
+    'body{padding:2px 0 10px}' +
+    '.repohead{display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:12px;color:#cccccc}' +
+    '.repohead .ic{font-size:15px}' +
+    '#msg{width:calc(100% - 16px);height:52px;margin:6px 8px 0;resize:vertical;background:#3c3c3c;color:#cccccc;border:1px solid #3c3c3c;border-radius:2px;padding:6px 8px;font-family:inherit;font-size:13px}' +
+    '#msg::placeholder{color:#8b8b8b}' +
+    '#msg:focus{outline:1px solid #007fd4;border-color:#007fd4}' +
+    '#commitBtn{display:block;width:calc(100% - 16px);margin:8px;background:#0e639c;color:#ffffff;border:none;border-radius:2px;padding:6px 0;cursor:pointer;font-size:13px}' +
+    '#commitBtn:hover{background:#1177bb}' +
+    '#commitBtn:disabled{opacity:.55;cursor:default}' +
+    '#status{color:#81c784;min-height:15px;margin:0 12px 4px;font-size:12px;white-space:pre-wrap}' +
     '#status.err{color:#f88}' +
-    'h3{margin:10px 0 4px;font-size:11px;text-transform:uppercase;color:#aaa;font-weight:600}' +
-    '.file{display:flex;gap:7px;align-items:baseline;padding:4px 6px;border-radius:3px;cursor:pointer}' +
+    '.grphead{display:flex;align-items:center;gap:6px;padding:5px 12px 3px;font-size:13px;color:#cccccc;cursor:pointer;user-select:none}' +
+    '.grphead .chev{font-size:10px;color:#cccccc}' +
+    '.grphead .cnt{margin-left:auto;background:#385d80;color:#fff;border-radius:9px;min-width:18px;text-align:center;font-size:11px;line-height:16px;padding:0 5px}' +
+    '.grphead .cnt.zero{background:#4d4d4d}' +
+    '.file{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 30px;cursor:pointer;line-height:20px}' +
     '.file:hover{background:#2a2d2e}' +
-    '.code{flex:0 0 14px;text-align:center;font-weight:700;font-family:ui-monospace,Consolas,monospace}' +
-    '.cM{color:#e6c07a}.cA{color:#57ab5a}.cD{color:#e5534b}.cU{color:#79b8ff}.cR{color:#bc8cff}' +
-    '.rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '.dir{color:#888}' +
-    '.empty{color:#888;padding:8px 6px}' +
+    '.file .meta{flex:0 0 16px;text-align:center;font-size:12px;font-weight:600}' +
+    '.cM{color:#e2c08d}.cA{color:#73c991}.cD{color:#f48771}.cU{color:#73c991}' +
+    '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cccccc}' +
+    '.file .dir{color:#8b8b8b}' +
+    '.tools{margin-left:auto;display:flex;gap:10px;color:#cccccc;font-size:13px}' +
+    '.tools button{background:none;border:none;color:#cccccc;cursor:pointer;padding:0;font-size:13px;line-height:1}' +
+    '.empty{color:#8b8b8b;padding:6px 30px}' +
     '</style></head><body>' +
-    '<textarea id="msg" placeholder="Message (Ctrl+Enter to commit)"></textarea>' +
-    '<div class="row"><button id="commitBtn">Commit</button><button id="refreshBtn" title="Refresh">Refresh</button></div>' +
+    '<div class="repohead"><span class="ic">\u229e</span><span id="repoName">IntelliJ Diff</span><span class="tools"><button id="refreshBtn" title="Refresh">\u21bb</button></span></div>' +
+    '<textarea id="msg" placeholder="Message"></textarea>' +
+    '<button id="commitBtn">\u2713 Commit</button>' +
     '<div id="status"></div>' +
-    '<h3>Changed Files</h3><div id="list"><div class="empty">Loading…</div></div>' +
+    '<div id="groups"></div>' +
     '<script nonce="' + nonce + '">' +
     'var vscode=acquireVsCodeApi();' +
-    'var list=document.getElementById("list"),statusEl=document.getElementById("status"),msg=document.getElementById("msg"),btn=document.getElementById("commitBtn");' +
+    'var groupsEl=document.getElementById("groups"),statusEl=document.getElementById("status"),msg=document.getElementById("msg"),btn=document.getElementById("commitBtn");' +
     'function setStatus(t,err){statusEl.textContent=t;statusEl.className=err?"err":"";}' +
-    'function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}' +
-    'function render(files){list.innerHTML="";if(!files.length){var e0=document.createElement("div");e0.className="empty";e0.textContent="No changed files";list.appendChild(e0);return;}' +
-    'files.forEach(function(f){var c=(f.code||"?").toUpperCase();var cls="cU";if(c.indexOf("D")>=0)cls="cD";else if(c.indexOf("A")>=0)cls="cA";else if(c.indexOf("R")>=0)cls="cR";else if(c.indexOf("M")>=0)cls="cM";' +
-    'var row=document.createElement("div");row.className="file";row.title=f.rel;row.setAttribute("data-path",f.fsPath);' +
-    'var s1=document.createElement("span");s1.className="code "+cls;s1.textContent=c;row.appendChild(s1);' +
-    'var s2=document.createElement("span");s2.className="rel";var i=f.rel.lastIndexOf("/");if(i>=0){var sd=document.createElement("span");sd.className="dir";sd.textContent=f.rel.slice(0,i+1);s2.appendChild(sd);s2.appendChild(document.createTextNode(f.rel.slice(i+1)));}else{s2.textContent=f.rel;}' +
-    'row.appendChild(s2);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});list.appendChild(row);});}' +
+    'function fileRow(f){var row=document.createElement("div");row.className="file";row.title=f.rel;' +
+    'var c=(f.code||"?").toUpperCase();var cls="cU";if(c==="D")cls="cD";else if(c==="A")cls="cA";else if(c==="M")cls="cM";' +
+    'var m=document.createElement("span");m.className="meta "+cls;m.textContent=c;row.appendChild(m);' +
+    'var rel=document.createElement("span");rel.className="rel";var i=f.rel.lastIndexOf("/");if(i>=0){var d=document.createElement("span");d.className="dir";d.textContent=f.rel.slice(0,i+1);rel.appendChild(d);rel.appendChild(document.createTextNode(f.rel.slice(i+1)));}else{rel.textContent=f.rel;}' +
+    'row.appendChild(rel);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
+    'function group(label,list){var wrap=document.createElement("div");' +
+    'var h=document.createElement("div");h.className="grphead";var ch=document.createElement("span");ch.className="chev";ch.textContent="\u25be";h.appendChild(ch);' +
+    'var lt=document.createElement("span");lt.textContent=label;h.appendChild(lt);' +
+    'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
+    'var body=document.createElement("div");if(list.length){list.forEach(function(f){body.appendChild(fileRow(f));});}else{var e0=document.createElement("div");e0.className="empty";e0.textContent="No changes";body.appendChild(e0);}' +
+    'wrap.appendChild(body);h.addEventListener("click",function(){var open=body.style.display!=="none";body.style.display=open?"none":"";ch.textContent=open?"\u25b8":"\u25be";});return wrap;}' +
+    'function render(files){groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
+    'groupsEl.appendChild(group("Staged Changes",staged));groupsEl.appendChild(group("Changes",changes));}' +
     'window.addEventListener("message",function(ev){var m=ev.data;if(!m)return;' +
     ' if(m.type==="files")render(m.files||[]);' +
-    ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing…",false);}' +
-    ' if(m.type==="committed"){btn.disabled=false;msg.value="";setStatus("Committed ✓",false);}' +
+    ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing\u2026",false);}' +
+    ' if(m.type==="committed"){btn.disabled=false;msg.value="";setStatus("Committed \u2713",false);}' +
     ' if(m.type==="error"){btn.disabled=false;setStatus(m.message||"Error",true);} });' +
     'document.getElementById("refreshBtn").addEventListener("click",function(){vscode.postMessage({type:"refresh"});});' +
     'btn.addEventListener("click",function(){commit();});' +
-    'msg.addEventListener("keydown",function(e){if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();commit();}});' +
     'function commit(){var text=msg.value.trim();if(!text){setStatus("Enter a commit message first.",true);msg.focus();return;}vscode.postMessage({type:"commit",message:text});}' +
     'vscode.postMessage({type:"ready"});' +
     '</' + 'script></body></html>';
