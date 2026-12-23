@@ -78,14 +78,17 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     '.grphead:hover{background:var(--vscode-list-hoverBackground,#2a2d2e)}' +
     '.grphead .chev{font-size:10px;flex:0 0 14px;text-align:center}' +
     '.grphead .lt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '.grphead .acts{flex:0 0 auto;display:flex;align-items:center;gap:2px;margin-left:auto}' +
+    '.grphead .acts{flex:0 0 auto;display:none;align-items:center;gap:2px;margin-left:auto}' +
+    '.grphead:hover .acts{display:flex}' +
+    '.grphead .acts .act{opacity:1}' +
     '.grphead .cnt{background:var(--vscode-badge-background,#385d80);color:var(--vscode-badge-foreground,#fff);border-radius:9px;min-width:18px;text-align:center;font-size:11px;line-height:16px;padding:0 5px}' +
     '.grphead .cnt.zero{background:var(--vscode-badge-background,#385d80);opacity:.55}' +
     '.tree{position:relative}' +
     '.folder,.file{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 26px;cursor:pointer;line-height:22px;color:var(--vscode-foreground,#cccccc)}' +
     '.folder:hover,.file:hover{background:var(--vscode-list-hoverBackground,#2a2d2e)}' +
-    '.folder .act{flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px;opacity:0;transition:opacity .12s ease}' +
-    '.folder:hover .act{opacity:1}' +
+    '.folder .act{display:none;flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px}' +
+    '.folder:hover .act{display:block}' +
+    '' +
     '.folder .act:hover{background:var(--vscode-toolbar-hoverBackground,#3c3c3c)}' +
     '.folder .chev{font-size:10px;flex:0 0 14px;text-align:center}' +
     '.folder .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
@@ -94,7 +97,8 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.file .meta{flex:0 0 auto;margin-left:auto;font-size:11px;font-weight:400;padding-right:2px}' +
     '.cM{color:var(--vscode-gitDecoration-modifiedResourceForeground,#e2c08d)}.cA{color:var(--vscode-gitDecoration-addedResourceForeground,#73c991)}.cD{color:var(--vscode-gitDecoration-deletedResourceForeground,#f48771)}.cU{color:var(--vscode-gitDecoration-untrackedResourceForeground,#73c991)}' +
-    '.file .act,.grphead .act{transition:opacity .12s ease;flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px;opacity:0}' +
+    '.file .act,.grphead .act{display:none;flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px}' +
+    '.file:hover .act{display:block}' +
     '.file:hover .act,.grphead:hover .act{opacity:1}' +
     '.file .act:hover,.grphead .act:hover{background:var(--vscode-toolbar-hoverBackground,#3c3c3c)}' +
     '.empty{color:var(--vscode-descriptionForeground,#8b8b8b);padding:4px 26px}' +
@@ -140,7 +144,7 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
     'var body=document.createElement("div");if(list.length){var frag=document.createElement("div");renderTree(list,kind,0,"").forEach(function(n){frag.appendChild(n);});body.appendChild(frag);}else{/* empty group: header only */}' +
     'wrap.appendChild(body);h.addEventListener("click",function(){var open=body.style.display!=="none";body.style.display=open?"none":"";ch.textContent=open?"\u25b8":"\u25be";});return wrap;}' +
-    'function render(files){groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
+    'var lastSig="";function render(files){var sig=JSON.stringify(files.map(function(f){return f.rel+f.staged+f.code;}));if(sig===lastSig)return;lastSig=sig;groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
     'groupsEl.appendChild(group("Staged Changes",staged,"staged"));groupsEl.appendChild(group("Changes",changes,"changes"));}' +
     'window.addEventListener("message",function(ev){var m=ev.data;if(!m)return;' +
     ' if(m.type==="files")render(m.files||[]);' +
