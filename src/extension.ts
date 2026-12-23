@@ -74,7 +74,6 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: 
 <div id="toolbar">
   <span class="title">IntelliJ Diff</span>
   <label><input type="checkbox" id="independentScroll" title="Off: panes scroll together to counterpart lines. On: each pane scrolls independently."> Independent scroll</label>
-  <span id="meta"></span>
 </div>
 <div id="scroll">
   <div class="lbl"><span>Original (HEAD)</span><span style="flex:0 0 28px"></span><span>Modified</span></div>

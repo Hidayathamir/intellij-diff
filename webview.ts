@@ -8,8 +8,6 @@ const data = (window as any).__DATA__ as {
   original: string; modified: string; fileName: string; diff: Block[];
 };
 
-const meta = document.getElementById('meta')!;
-meta.textContent = `${data.fileName}  orig:${(data.original || '').length} mod:${(data.modified || '').length}`;
 
 const bodyEl = document.getElementById('body')!;
 const panesEl = document.getElementById('panes')!;
