@@ -2,7 +2,7 @@
   "name": "vscode-intellij-diff",
   "displayName": "IntelliJ-Like Diff",
   "description": "Side-by-side diff with synchronized scroll and connector lines, like IntelliJ IDEA.",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -15,7 +15,8 @@
     "onCommand:intellijDiff.open",
     "onCommand:intellijDiff.openWithHEAD",
     "onView:intellijDiff.panel",
-    "onStartupFinished"
+    "onStartupFinished",
+    "onSCM:intellijDiff"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -32,6 +33,20 @@
         "command": "intellijDiff.refresh",
         "title": "IntelliJ Diff: Refresh Changed Files",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "intellijDiff.commitAction",
+        "title": "IntelliJ Diff: Commit",
+        "icon": "$(check)"
+      },
+      {
+        "command": "intellijDiff.scmRefresh",
+        "title": "IntelliJ Diff: Refresh SCM",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "intellijDiff.openResource",
+        "title": "IntelliJ Diff: Open Diff"
       }
     ],
     "menus": {
@@ -62,6 +77,25 @@
           "when": "view == intellijDiff.panel",
           "group": "navigation"
         }
+      ],
+      "scm/title": [
+        {
+          "command": "intellijDiff.commitAction",
+          "when": "scmProvider == intellijDiff",
+          "group": "navigation"
+        },
+        {
+          "command": "intellijDiff.scmRefresh",
+          "when": "scmProvider == intellijDiff",
+          "group": "navigation"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "command": "intellijDiff.openResource",
+          "when": "scmProvider == intellijDiff",
+          "group": "navigation"
+        }
       ]
     },
     "viewsContainers": {
@@ -81,7 +115,13 @@
           "type": "webview"
         }
       ]
-    }
+    },
+    "scm": [
+      {
+        "id": "intellijDiff",
+        "label": "IntelliJ Diff"
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
