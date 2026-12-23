@@ -83,8 +83,14 @@ class IntelliJScm {
   constructor(private context: vscode.ExtensionContext) {
     const folder = vscode.workspace.workspaceFolders?.[0];
     this.provider = vscode.scm.createSourceControl('intellijDiff', 'IntelliJ Diff', folder?.uri);
-    this.provider.inputBox.placeholder = 'Message (Enter to commit)';
-    this.provider.acceptInputCommand = { title: 'Commit', command: 'intellijDiff.commitAction' };
+    this.provider.inputBox.placeholder = 'Message (commit with the Commit button above-right)';
+    try {
+      const p: any = this.provider;
+      p.actionButton = {
+        command: { command: 'intellijDiff.commitAction', title: '$(check) Commit', tooltip: 'Commit changes (IntelliJ Diff)' },
+        enabled: true
+      };
+    } catch { /* proposed API unavailable to VSIX: header check button + panel button remain */ }
   }
   refresh() {
     if (this.timer) clearTimeout(this.timer);
