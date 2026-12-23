@@ -90,6 +90,13 @@ function panelHtml(webview: vscode.Webview): string {
     '.tools{margin-left:auto;display:flex;gap:10px;color:#cccccc;font-size:13px}' +
     '.tools button{background:none;border:none;color:#cccccc;cursor:pointer;padding:0;font-size:13px;line-height:1}' +
     '.empty{color:#8b8b8b;padding:6px 30px}' +
+    '.folder{display:flex;align-items:center;gap:6px;padding:3px 12px 3px 26px;cursor:pointer;line-height:20px;color:#cccccc}' +
+    '.folder:hover{background:#2a2d2e}' +
+    '.folder .chev{font-size:10px;flex:0 0 12px}' +
+    '.folder .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.folder .fcnt{color:#8b8b8b;font-size:11px}' +
+    '.file .meta{margin-left:auto;flex:0 0 16px}' +
+    '.file .rel{flex:0 1 auto}' +
     '</style></head><body>' +
     '<div class="repohead"><span class="ic">\u229e</span><span id="repoName">IntelliJ Diff</span><span class="tools"><button id="refreshBtn" title="Refresh">\u21bb</button></span></div>' +
     '<textarea id="msg" placeholder="Message"></textarea>' +
@@ -100,18 +107,22 @@ function panelHtml(webview: vscode.Webview): string {
     'var vscode=acquireVsCodeApi();' +
     'var groupsEl=document.getElementById("groups"),statusEl=document.getElementById("status"),msg=document.getElementById("msg"),btn=document.getElementById("commitBtn");' +
     'function setStatus(t,err){statusEl.textContent=t;statusEl.className=err?"err":"";}' +
-    'function fileRow(f){var row=document.createElement("div");row.className="file";row.title=f.rel;' +
+    'var collapsed={};' +
+    'function seg(f,depth){var parts=f.rel.split("/");return parts[depth]||"";}' +
+    'function fileRow(f,depth){var row=document.createElement("div");row.className="file";row.title=f.rel;row.style.paddingLeft=(30+depth*16)+"px";' +
     'var c=(f.code||"?").toUpperCase();var cls="cU";if(c==="D")cls="cD";else if(c==="A")cls="cA";else if(c==="M")cls="cM";' +
     'var m=document.createElement("span");m.className="meta "+cls;m.textContent=c;row.appendChild(m);' +
-    'var rel=document.createElement("span");rel.className="rel";var i=f.rel.lastIndexOf("/");if(i>=0){var d=document.createElement("span");d.className="dir";d.textContent=f.rel.slice(0,i+1);rel.appendChild(d);rel.appendChild(document.createTextNode(f.rel.slice(i+1)));}else{rel.textContent=f.rel;}' +
+    'var rel=document.createElement("span");rel.className="rel";var base=f.rel.split("/").pop();rel.textContent=base;' +
     'row.appendChild(rel);var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
+    'function folderRow(prefix,name,count,depth,key){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(26+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
+    'function renderTree(list,kind,depth,prefix){var out=[];var topFiles=list.filter(function(f){return f.rel.split("/").length===depth+1;});topFiles.forEach(function(f){out.push(fileRow(f,depth));});var folders={};list.forEach(function(f){var parts=f.rel.split("/");if(parts.length>depth+1){var name=parts[depth];var key=kind+":"+(prefix?prefix+"/":"")+name;if(!folders[name])folders[name]={files:[],key:key,prefix:(prefix?prefix+"/":"")+name};folders[name].files.push(f);}});Object.keys(folders).sort().forEach(function(name){var g=folders[name];var built=folderRow(g.prefix,name,g.files.length,depth,g.key);built.body.appendChild(renderTree(g.files,kind,depth+1,g.prefix));out.push(built.row);out.push(built.body);});return out;}' +
     'function group(label,list,kind){var wrap=document.createElement("div");' +
     'var h=document.createElement("div");h.className="grphead";var ch=document.createElement("span");ch.className="chev";ch.textContent="\u25be";h.appendChild(ch);' +
     'var lt=document.createElement("span");lt.textContent=label;h.appendChild(lt);' +
     'if(kind==="changes"&&list.length){var sa=document.createElement("button");sa.className="act";sa.textContent="\\u002b";sa.title="Stage all";sa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"stageAll"});});h.appendChild(sa);}' +
     'if(kind==="staged"&&list.length){var ua=document.createElement("button");ua.className="act";ua.textContent="\\u2212";ua.title="Unstage all";ua.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"unstageAll"});});h.appendChild(ua);}' +
     'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
-    'var body=document.createElement("div");if(list.length){list.forEach(function(f){body.appendChild(fileRow(f));});}else{var e0=document.createElement("div");e0.className="empty";e0.textContent="No changes";body.appendChild(e0);}' +
+    'var body=document.createElement("div");if(list.length){var frag=document.createElement("div");renderTree(list,kind,0,"").forEach(function(n){frag.appendChild(n);});body.appendChild(frag);}else{var e0=document.createElement("div");e0.className="empty";e0.textContent="No changes";body.appendChild(e0);}' +
     'wrap.appendChild(body);h.addEventListener("click",function(){var open=body.style.display!=="none";body.style.display=open?"none":"";ch.textContent=open?"\u25b8":"\u25be";});return wrap;}' +
     'function render(files){groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
     'groupsEl.appendChild(group("Staged Changes",staged,"staged"));groupsEl.appendChild(group("Changes",changes,"changes"));}' +
