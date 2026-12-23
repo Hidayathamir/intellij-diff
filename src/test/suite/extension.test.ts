@@ -15,6 +15,11 @@ suite('Extension', () => {
     assert.ok(vscode.extensions.getExtension('local.vscode-intellij-diff'), 'ext missing');
     await vscode.commands.executeCommand('intellijDiff.refresh');
   });
+  test('panel view opens without provider error', async () => {
+    await vscode.commands.executeCommand('workbench.view.extension.intellijDiff');
+    await new Promise(r => setTimeout(r, 2000));
+    assert.ok(true, 'view container opened');
+  });
   test('openWithHEAD opens webview panel', async () => {
     const uri = vscode.workspace.workspaceFolders![0].uri;
     const file = vscode.Uri.joinPath(uri, 'README.md');

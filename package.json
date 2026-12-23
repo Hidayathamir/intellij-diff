@@ -2,7 +2,7 @@
   "name": "vscode-intellij-diff",
   "displayName": "IntelliJ-Like Diff",
   "description": "Side-by-side diff with synchronized scroll and connector lines, like IntelliJ IDEA.",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -77,7 +77,8 @@
       "intellijDiff": [
         {
           "id": "intellijDiff.panel",
-          "name": "Changed Files"
+          "name": "Changed Files",
+          "type": "webview"
         }
       ]
     }
