@@ -17,6 +17,135 @@ async function getHeadContent(fsPath: string): Promise<string> {
   }
 }
 
+
+async function getRepoRoot(fsPath: string): Promise<string> {
+  try {
+    const { stdout } = await exec('git rev-parse --show-toplevel', { cwd: fsPath, maxBuffer: 1024 * 1024 });
+    return stdout.trim();
+  } catch { return fsPath; }
+}
+type ChangedFile = { code: string; rel: string; fsPath: string };
+async function getChangedFiles(repoRoot: string): Promise<ChangedFile[]> {
+  try {
+    const { stdout } = await exec('git status --porcelain -z --untracked-files=all', { cwd: repoRoot, maxBuffer: 10 * 1024 * 1024 });
+    const parts = stdout.split('\0').filter(Boolean);
+    const out: ChangedFile[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const entry = parts[i];
+      if (entry.length < 4) continue;
+      const code = entry.slice(0, 2);
+      let rel = entry.slice(3);
+      if ((code.includes('R') || code.includes('C')) && i + 1 < parts.length) { rel = parts[++i]; }
+      out.push({ code: code.trim() || '?', rel, fsPath: path.join(repoRoot, rel) });
+    }
+    return out;
+  } catch { return []; }
+}
+async function openDiffForFile(context: vscode.ExtensionContext, fsPath: string) {
+  const doc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === fsPath);
+  let modified = '';
+  try { modified = doc ? doc.getText() : await vscode.workspace.fs.readFile(vscode.Uri.file(fsPath)).then((b) => Buffer.from(b).toString('utf8')); } catch { modified = ''; }
+  const original = await getHeadContent(fsPath);
+  await openDiffPanel(context, fsPath, original, modified);
+}
+function panelHtml(webview: vscode.Webview): string {
+  const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  const csp = "default-src 'none'; style-src " + webview.cspSource + " 'unsafe-inline'; script-src 'nonce-" + nonce + "';";
+  return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+    '<meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<style>' +
+    '*{box-sizing:border-box}body{margin:0;padding:8px;font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:12px;color:#d4d4d4;background:#252526}' +
+    '#msg{width:100%;height:56px;resize:vertical;background:#3c3c3c;color:#ddd;border:1px solid #555;border-radius:3px;padding:6px;font-family:inherit;font-size:12px}' +
+    '#msg:focus{outline:1px solid #0e639c;border-color:#0e639c}' +
+    '.row{display:flex;gap:6px;margin:8px 0}' +
+    '#commitBtn{flex:1;background:#0e639c;color:#fff;border:none;border-radius:3px;padding:6px;cursor:pointer;font-size:12px}' +
+    '#commitBtn:disabled{opacity:.5;cursor:default}' +
+    '#refreshBtn{background:#3c3c3c;color:#ddd;border:1px solid #555;border-radius:3px;padding:6px 10px;cursor:pointer}' +
+    '#status{color:#81c784;min-height:15px;margin:2px 0 6px;white-space:pre-wrap}' +
+    '#status.err{color:#f88}' +
+    'h3{margin:10px 0 4px;font-size:11px;text-transform:uppercase;color:#aaa;font-weight:600}' +
+    '.file{display:flex;gap:7px;align-items:baseline;padding:4px 6px;border-radius:3px;cursor:pointer}' +
+    '.file:hover{background:#2a2d2e}' +
+    '.code{flex:0 0 14px;text-align:center;font-weight:700;font-family:ui-monospace,Consolas,monospace}' +
+    '.cM{color:#e6c07a}.cA{color:#57ab5a}.cD{color:#e5534b}.cU{color:#79b8ff}.cR{color:#bc8cff}' +
+    '.rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.dir{color:#888}' +
+    '.empty{color:#888;padding:8px 6px}' +
+    '</style></head><body>' +
+    '<textarea id="msg" placeholder="Message (Ctrl+Enter to commit)"></textarea>' +
+    '<div class="row"><button id="commitBtn">Commit</button><button id="refreshBtn" title="Refresh">Refresh</button></div>' +
+    '<div id="status"></div>' +
+    '<h3>Changed Files</h3><div id="list"><div class="empty">Loading…</div></div>' +
+    '<script nonce="' + nonce + '">' +
+    'var vscode=acquireVsCodeApi();' +
+    'var list=document.getElementById("list"),statusEl=document.getElementById("status"),msg=document.getElementById("msg"),btn=document.getElementById("commitBtn");' +
+    'function setStatus(t,err){statusEl.textContent=t;statusEl.className=err?"err":"";}' +
+    'function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}' +
+    'function render(files){' +
+    ' if(!files.length){list.innerHTML="<div class=empty>No changed files</div>";return;}' +
+    ' list.innerHTML=files.map(function(f){var c=(f.code||"?").toUpperCase();var cls="cU";if(c.indexOf("D")>=0)cls="cD";else if(c.indexOf("A")>=0)cls="cA";else if(c.indexOf("R")>=0)cls="cR";else if(c.indexOf("M")>=0)cls="cM";' +
+    ' var i=f.rel.lastIndexOf("/");var base=i>=0?f.rel.slice(i+1):f.rel;var dir=i>=0?f.rel.slice(0,i+1):"";' +
+    ' return "<div class=file data-path=\""+esc(f.fsPath)+"\" title=\""+esc(f.rel)+"\"><span class=\"code "+cls+"\">"+esc(c)+"</span><span class=rel><span class=dir>"+esc(dir)+"</span>"+esc(base)+"</span></div>";}).join("");' +
+    ' list.querySelectorAll(".file").forEach(function(el){el.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:el.getAttribute("data-path")});});});}' +
+    'window.addEventListener("message",function(ev){var m=ev.data;if(!m)return;' +
+    ' if(m.type==="files")render(m.files||[]);' +
+    ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing…",false);}' +
+    ' if(m.type==="committed"){btn.disabled=false;msg.value="";setStatus("Committed ✓",false);}' +
+    ' if(m.type==="error"){btn.disabled=false;setStatus(m.message||"Error",true);} });' +
+    'document.getElementById("refreshBtn").addEventListener("click",function(){vscode.postMessage({type:"refresh"});});' +
+    'btn.addEventListener("click",function(){commit();});' +
+    'msg.addEventListener("keydown",function(e){if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();commit();}});' +
+    'function commit(){var text=msg.value.trim();if(!text){setStatus("Enter a commit message first.",true);msg.focus();return;}vscode.postMessage({type:"commit",message:text});}' +
+    'vscode.postMessage({type:"ready"});' +
+    '</' + 'script></body></html>';
+}
+class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
+  private view?: vscode.WebviewView;
+  private timer?: ReturnType<typeof setTimeout>;
+  constructor(private context: vscode.ExtensionContext) {}
+  resolveWebviewView(view: vscode.WebviewView) {
+    this.view = view;
+    view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')] };
+    view.webview.html = panelHtml(view.webview);
+    view.webview.onDidReceiveMessage(async (m: any) => {
+      if (!m) return;
+      if (m.type === 'ready' || m.type === 'refresh') await this.pushFiles();
+      if (m.type === 'open' && m.fsPath) await openDiffForFile(this.context, String(m.fsPath));
+      if (m.type === 'commit') await this.commit(String(m.message || ''));
+    });
+  }
+  scheduleRefresh() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { void this.pushFiles(); }, 400);
+  }
+  private async repoRoot(): Promise<string> {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    return folder ? getRepoRoot(folder.uri.fsPath) : '';
+  }
+  async pushFiles() {
+    if (!this.view) return;
+    const root = await this.repoRoot();
+    const files = root ? await getChangedFiles(root) : [];
+    this.view.webview.postMessage({ type: 'files', files });
+  }
+  private async commit(message: string) {
+    const root = await this.repoRoot();
+    if (!root) { this.view?.webview.postMessage({ type: 'error', message: 'No workspace folder open.' }); return; }
+    const files = await getChangedFiles(root);
+    if (!files.length) { this.view?.webview.postMessage({ type: 'error', message: 'Nothing to commit.' }); return; }
+    this.view?.webview.postMessage({ type: 'committing' });
+    try {
+      await exec('git add -A', { cwd: root, maxBuffer: 10 * 1024 * 1024 });
+      await exec('git commit -m ' + JSON.stringify(message), { cwd: root, maxBuffer: 10 * 1024 * 1024 });
+      this.view?.webview.postMessage({ type: 'committed' });
+    } catch (err: any) {
+      const out = String(err?.stdout || '') + String(err?.stderr || '') + String(err?.message || err);
+      this.view?.webview.postMessage({ type: 'error', message: out.trim().split('\n').slice(0, 3).join(' ') || 'Commit failed.' });
+    }
+    await this.pushFiles();
+  }
+}
 function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: string, modified: string, fileName: string): string {
   const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'webview.js'));
@@ -103,10 +232,7 @@ export async function activate(context: vscode.ExtensionContext) {
       vscode.window.showWarningMessage('IntelliJ Diff: open a file first.');
       return;
     }
-    const doc = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === target.fsPath);
-    const modified = doc ? doc.getText() : await vscode.workspace.fs.readFile(target).then((b) => Buffer.from(b).toString('utf8'));
-    const original = await getHeadContent(target.fsPath);
-    await openDiffPanel(context, target.fsPath, original, modified);
+    await openDiffForFile(context, target.fsPath);
   });
 
   const cmdOpen = vscode.commands.registerCommand('intellijDiff.open', async () => {
@@ -127,7 +253,16 @@ export async function activate(context: vscode.ExtensionContext) {
     }
   });
 
-  context.subscriptions.push(cmdHead, cmdOpen);
+  const provider = new ChangedFilesViewProvider(context);
+  const viewProvider = vscode.window.registerWebviewViewProvider('intellijDiff.panel', provider, { webviewOptions: { retainContextWhenHidden: true } });
+  const cmdRefresh = vscode.commands.registerCommand('intellijDiff.refresh', async () => { await provider.pushFiles(); });
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*');
+  watcher.onDidChange(() => provider.scheduleRefresh());
+  watcher.onDidCreate(() => provider.scheduleRefresh());
+  watcher.onDidDelete(() => provider.scheduleRefresh());
+  const onSave = vscode.workspace.onDidSaveTextDocument(() => provider.scheduleRefresh());
+  const onFocus = vscode.window.onDidChangeWindowState((s) => { if (s.focused) provider.scheduleRefresh(); });
+  context.subscriptions.push(cmdHead, cmdOpen, viewProvider, cmdRefresh, watcher, onSave, onFocus);
 }
 
 export function deactivate() {}

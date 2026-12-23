@@ -2,7 +2,7 @@
   "name": "vscode-intellij-diff",
   "displayName": "IntelliJ-Like Diff",
   "description": "Side-by-side diff with synchronized scroll and connector lines, like IntelliJ IDEA.",
-  "version": "0.8.11",
+  "version": "0.10.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -13,7 +13,8 @@
   ],
   "activationEvents": [
     "onCommand:intellijDiff.open",
-    "onCommand:intellijDiff.openWithHEAD"
+    "onCommand:intellijDiff.openWithHEAD",
+    "onView:intellijDiff.panel"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -25,6 +26,11 @@
       {
         "command": "intellijDiff.openWithHEAD",
         "title": "IntelliJ Diff: Compare Active File With Git HEAD"
+      },
+      {
+        "command": "intellijDiff.refresh",
+        "title": "IntelliJ Diff: Refresh Changed Files",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -47,6 +53,30 @@
           "command": "intellijDiff.openWithHEAD",
           "when": "resourceScheme == file",
           "group": "1_modification"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "intellijDiff.refresh",
+          "when": "view == intellijDiff.panel",
+          "group": "navigation"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "intellijDiff",
+          "title": "IntelliJ Diff",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "intellijDiff": [
+        {
+          "id": "intellijDiff.panel",
+          "name": "Changed Files"
         }
       ]
     }
