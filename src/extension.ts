@@ -77,6 +77,12 @@ function panelHtml(webview: vscode.Webview): string {
     '.grphead .cnt.zero{background:#4d4d4d}' +
     '.file{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 30px;cursor:pointer;line-height:20px}' +
     '.file:hover{background:#2a2d2e}' +
+    '.file .act{margin-left:auto;background:none;border:none;color:#cccccc;cursor:pointer;padding:1px 5px;font-size:13px;line-height:1;border-radius:2px;opacity:0}' +
+    '.file:hover .act{opacity:1}' +
+    '.file .act:hover{background:#3c3c3c;color:#ffffff}' +
+    '.grphead .act{margin-left:auto;background:none;border:none;color:#cccccc;cursor:pointer;padding:1px 5px;font-size:13px;line-height:1;border-radius:2px;opacity:0}' +
+    '.grphead:hover .act{opacity:1}' +
+    '.grphead .act:hover{background:#3c3c3c;color:#ffffff}' +
     '.file .meta{flex:0 0 16px;text-align:center;font-size:12px;font-weight:600}' +
     '.cM{color:#e2c08d}.cA{color:#73c991}.cD{color:#f48771}.cU{color:#73c991}' +
     '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cccccc}' +
@@ -98,15 +104,17 @@ function panelHtml(webview: vscode.Webview): string {
     'var c=(f.code||"?").toUpperCase();var cls="cU";if(c==="D")cls="cD";else if(c==="A")cls="cA";else if(c==="M")cls="cM";' +
     'var m=document.createElement("span");m.className="meta "+cls;m.textContent=c;row.appendChild(m);' +
     'var rel=document.createElement("span");rel.className="rel";var i=f.rel.lastIndexOf("/");if(i>=0){var d=document.createElement("span");d.className="dir";d.textContent=f.rel.slice(0,i+1);rel.appendChild(d);rel.appendChild(document.createTextNode(f.rel.slice(i+1)));}else{rel.textContent=f.rel;}' +
-    'row.appendChild(rel);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
-    'function group(label,list){var wrap=document.createElement("div");' +
+    'row.appendChild(rel);var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
+    'function group(label,list,kind){var wrap=document.createElement("div");' +
     'var h=document.createElement("div");h.className="grphead";var ch=document.createElement("span");ch.className="chev";ch.textContent="\u25be";h.appendChild(ch);' +
     'var lt=document.createElement("span");lt.textContent=label;h.appendChild(lt);' +
+    'if(kind==="changes"&&list.length){var sa=document.createElement("button");sa.className="act";sa.textContent="\\u002b";sa.title="Stage all";sa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"stageAll"});});h.appendChild(sa);}' +
+    'if(kind==="staged"&&list.length){var ua=document.createElement("button");ua.className="act";ua.textContent="\\u2212";ua.title="Unstage all";ua.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"unstageAll"});});h.appendChild(ua);}' +
     'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
     'var body=document.createElement("div");if(list.length){list.forEach(function(f){body.appendChild(fileRow(f));});}else{var e0=document.createElement("div");e0.className="empty";e0.textContent="No changes";body.appendChild(e0);}' +
     'wrap.appendChild(body);h.addEventListener("click",function(){var open=body.style.display!=="none";body.style.display=open?"none":"";ch.textContent=open?"\u25b8":"\u25be";});return wrap;}' +
     'function render(files){groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
-    'groupsEl.appendChild(group("Staged Changes",staged));groupsEl.appendChild(group("Changes",changes));}' +
+    'groupsEl.appendChild(group("Staged Changes",staged,"staged"));groupsEl.appendChild(group("Changes",changes,"changes"));}' +
     'window.addEventListener("message",function(ev){var m=ev.data;if(!m)return;' +
     ' if(m.type==="files")render(m.files||[]);' +
     ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing\u2026",false);}' +
@@ -133,6 +141,10 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
       if (m.type === 'ready' || m.type === 'refresh') await this.pushFiles();
       if (m.type === 'open' && m.fsPath) await openDiffForFile(this.context, String(m.fsPath));
       if (m.type === 'commit') await this.commit(String(m.message || ''));
+      if (m.type === 'stage' && m.fsPath) await this.stageFile(String(m.fsPath), true);
+      if (m.type === 'unstage' && m.fsPath) await this.stageFile(String(m.fsPath), false);
+      if (m.type === 'stageAll') await this.stageAll(true);
+      if (m.type === 'unstageAll') await this.stageAll(false);
     });
   }
   scheduleRefresh() {
@@ -149,6 +161,23 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
     const files = root ? await getChangedFiles(root) : [];
     this.view.webview.postMessage({ type: 'files', files });
   }
+  private async stageFile(fsPath: string, stage: boolean) {
+    const root = await this.repoRoot();
+    if (!root) return;
+    try {
+      const rel = path.relative(root, fsPath);
+      await exec(stage ? 'git add -- ' + JSON.stringify(rel) : 'git restore --staged -- ' + JSON.stringify(rel), { cwd: root, maxBuffer: 1024 * 1024 });
+    } catch { /* deleted/untracked edge cases: refresh shows truth */ }
+    await this.pushFiles();
+  }
+  private async stageAll(stage: boolean) {
+    const root = await this.repoRoot();
+    if (!root) return;
+    try {
+      await exec(stage ? 'git add -A' : 'git restore --staged .', { cwd: root, maxBuffer: 10 * 1024 * 1024 });
+    } catch { /* ignore */ }
+    await this.pushFiles();
+  }
   private async commit(message: string) {
     const root = await this.repoRoot();
     if (!root) { this.view?.webview.postMessage({ type: 'error', message: 'No workspace folder open.' }); return; }
@@ -156,7 +185,8 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
     if (!files.length) { this.view?.webview.postMessage({ type: 'error', message: 'Nothing to commit.' }); return; }
     this.view?.webview.postMessage({ type: 'committing' });
     try {
-      await exec('git add -A', { cwd: root, maxBuffer: 10 * 1024 * 1024 });
+      const anyStaged = files.some(f => f.staged);
+      if (!anyStaged) await exec('git add -A', { cwd: root, maxBuffer: 10 * 1024 * 1024 });
       await exec('git commit -m ' + JSON.stringify(message), { cwd: root, maxBuffer: 10 * 1024 * 1024 });
       this.view?.webview.postMessage({ type: 'committed' });
     } catch (err: any) {
