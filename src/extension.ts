@@ -59,44 +59,40 @@ function panelHtml(webview: vscode.Webview): string {
     '<meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<style>' +
-    '*{box-sizing:border-box}html,body{margin:0;padding:0;background:#252526;color:#cccccc;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px}' +
-    'body{padding:2px 0 10px}' +
-    '.repohead{display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:12px;color:#cccccc}' +
-    '.repohead .ic{font-size:15px}' +
-    '#msg{width:calc(100% - 16px);height:52px;margin:6px 8px 0;resize:vertical;background:#3c3c3c;color:#cccccc;border:1px solid #3c3c3c;border-radius:2px;padding:6px 8px;font-family:inherit;font-size:13px}' +
-    '#msg::placeholder{color:#8b8b8b}' +
-    '#msg:focus{outline:1px solid #007fd4;border-color:#007fd4}' +
-    '#commitBtn{display:block;width:calc(100% - 16px);margin:8px;background:#0e639c;color:#ffffff;border:none;border-radius:2px;padding:6px 0;cursor:pointer;font-size:13px}' +
-    '#commitBtn:hover{background:#1177bb}' +
+    '*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--vscode-sideBar-background,#252526);color:var(--vscode-foreground,#cccccc);font-family:var(--vscode-font-family,-apple-system,"Segoe UI",sans-serif);font-size:var(--vscode-font-size,13px)}' +
+    'body{padding:4px 0 10px}' +
+    '.repohead{display:flex;align-items:center;gap:6px;padding:4px 12px 2px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--vscode-sideBarSectionHeader-foreground,#cccccc)}' +
+    '.repohead .tools{margin-left:auto}' +
+    '.repohead .tools button{background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:2px 4px;font-size:13px;line-height:1;border-radius:3px}' +
+    '.repohead .tools button:hover{background:var(--vscode-toolbar-hoverBackground,#3c3c3c)}' +
+    '#msg{width:calc(100% - 16px);height:52px;margin:8px 8px 0;resize:vertical;background:var(--vscode-input-background,#3c3c3c);color:var(--vscode-input-foreground,#cccccc);border:1px solid var(--vscode-input-border,#3c3c3c);border-radius:2px;padding:6px 8px;font-family:inherit;font-size:13px}' +
+    '#msg::placeholder{color:var(--vscode-input-placeholderForeground,#8b8b8b)}' +
+    '#msg:focus{outline:1px solid var(--vscode-focusBorder,#007fd4);outline-offset:-1px}' +
+    '#commitBtn{display:block;width:calc(100% - 16px);margin:8px;background:var(--vscode-button-background,#0e639c);color:var(--vscode-button-foreground,#ffffff);border:none;border-radius:2px;padding:5px 0;cursor:pointer;font-size:13px}' +
+    '#commitBtn:hover{background:var(--vscode-button-hoverBackground,#1177bb)}' +
     '#commitBtn:disabled{opacity:.55;cursor:default}' +
     '#status{color:#81c784;min-height:15px;margin:0 12px 4px;font-size:12px;white-space:pre-wrap}' +
-    '#status.err{color:#f88}' +
-    '.grphead{display:flex;align-items:center;gap:6px;padding:5px 12px 3px;font-size:13px;color:#cccccc;cursor:pointer;user-select:none}' +
-    '.grphead .chev{font-size:10px;color:#cccccc}' +
-    '.grphead .cnt{margin-left:auto;background:#385d80;color:#fff;border-radius:9px;min-width:18px;text-align:center;font-size:11px;line-height:16px;padding:0 5px}' +
-    '.grphead .cnt.zero{background:#4d4d4d}' +
-    '.file{display:flex;align-items:center;gap:8px;padding:3px 12px 3px 30px;cursor:pointer;line-height:20px}' +
-    '.file:hover{background:#2a2d2e}' +
-    '.file .act{margin-left:auto;background:none;border:none;color:#cccccc;cursor:pointer;padding:1px 5px;font-size:13px;line-height:1;border-radius:2px;opacity:0}' +
-    '.file:hover .act{opacity:1}' +
-    '.file .act:hover{background:#3c3c3c;color:#ffffff}' +
-    '.grphead .act{margin-left:auto;background:none;border:none;color:#cccccc;cursor:pointer;padding:1px 5px;font-size:13px;line-height:1;border-radius:2px;opacity:0}' +
-    '.grphead:hover .act{opacity:1}' +
-    '.grphead .act:hover{background:#3c3c3c;color:#ffffff}' +
-    '.file .meta{flex:0 0 16px;text-align:center;font-size:12px;font-weight:600}' +
-    '.cM{color:#e2c08d}.cA{color:#73c991}.cD{color:#f48771}.cU{color:#73c991}' +
-    '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cccccc}' +
-    '.file .dir{color:#8b8b8b}' +
-    '.tools{margin-left:auto;display:flex;gap:10px;color:#cccccc;font-size:13px}' +
-    '.tools button{background:none;border:none;color:#cccccc;cursor:pointer;padding:0;font-size:13px;line-height:1}' +
-    '.empty{color:#8b8b8b;padding:6px 30px}' +
-    '.folder{display:flex;align-items:center;gap:6px;padding:3px 12px 3px 26px;cursor:pointer;line-height:20px;color:#cccccc}' +
-    '.folder:hover{background:#2a2d2e}' +
-    '.folder .chev{font-size:10px;flex:0 0 12px}' +
+    '#status.err{color:var(--vscode-errorForeground,#f88)}' +
+    '.grphead{display:flex;align-items:center;gap:4px;padding:4px 12px 3px 8px;font-size:13px;color:var(--vscode-foreground,#cccccc);cursor:pointer;user-select:none}' +
+    '.grphead:hover{background:var(--vscode-list-hoverBackground,#2a2d2e)}' +
+    '.grphead .chev{font-size:10px;flex:0 0 14px;text-align:center}' +
+    '.grphead .cnt{margin-left:auto;background:var(--vscode-badge-background,#385d80);color:var(--vscode-badge-foreground,#fff);border-radius:9px;min-width:18px;text-align:center;font-size:11px;line-height:16px;padding:0 5px}' +
+    '.grphead .cnt.zero{background:var(--vscode-badge-background,#385d80);opacity:.55}' +
+    '.tree{position:relative}' +
+    '.folder,.file{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 26px;cursor:pointer;line-height:22px;color:var(--vscode-foreground,#cccccc)}' +
+    '.folder:hover,.file:hover{background:var(--vscode-list-hoverBackground,#2a2d2e)}' +
+    '.folder .chev{font-size:10px;flex:0 0 14px;text-align:center}' +
     '.folder .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '.folder .fcnt{color:#8b8b8b;font-size:11px}' +
+    '.folder .fcnt{color:var(--vscode-descriptionForeground,#8b8b8b);font-size:11px}' +
+    '.file .fic{flex:0 0 18px;text-align:center;font-size:13px}' +
+    '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.file .meta{flex:0 0 auto;margin-left:auto;font-size:11px;font-weight:400;padding-right:2px}' +
+    '.cM{color:var(--vscode-gitDecoration-modifiedResourceForeground,#e2c08d)}.cA{color:var(--vscode-gitDecoration-addedResourceForeground,#73c991)}.cD{color:var(--vscode-gitDecoration-deletedResourceForeground,#f48771)}.cU{color:var(--vscode-gitDecoration-untrackedResourceForeground,#73c991)}' +
+    '.file .act,.grphead .act{flex:0 0 auto;background:none;border:none;color:var(--vscode-foreground,#cccccc);cursor:pointer;padding:1px 5px;font-size:14px;line-height:1;border-radius:3px;opacity:0}' +
+    '.file:hover .act,.grphead:hover .act{opacity:1}' +
+    '.file .act:hover,.grphead .act:hover{background:var(--vscode-toolbar-hoverBackground,#3c3c3c)}' +
+    '.empty{color:var(--vscode-descriptionForeground,#8b8b8b);padding:4px 26px}' +
     '</style></head><body>' +
-    '<div class="repohead"><span class="ic">\u229e</span><span id="repoName">IntelliJ Diff</span><span class="tools"><button id="refreshBtn" title="Refresh">\u21bb</button></span></div>' +
     '<textarea id="msg" placeholder="Message"></textarea>' +
     '<button id="commitBtn">\u2713 Commit</button>' +
     '<div id="status"></div>' +
@@ -107,12 +103,12 @@ function panelHtml(webview: vscode.Webview): string {
     'function setStatus(t,err){statusEl.textContent=t;statusEl.className=err?"err":"";}' +
     'var collapsed={};' +
     'function seg(f,depth){var parts=f.rel.split("/");return parts[depth]||"";}' +
-    'function fileRow(f,depth){var row=document.createElement("div");row.className="file";row.title=f.rel;row.style.paddingLeft=(30+depth*16)+"px";' +
+    'function fileRow(f,depth){var row=document.createElement("div");row.className="file";row.title=f.rel;row.style.paddingLeft=(26+depth*16)+"px";var fic=document.createElement("span");fic.className="fic";fic.textContent="\\uD83D\\uDCC4";' +
     'var c=(f.code||"?").toUpperCase();var cls="cU";if(c==="D")cls="cD";else if(c==="A")cls="cA";else if(c==="M")cls="cM";' +
     'var m=document.createElement("span");m.className="meta "+cls;m.textContent=c;' +
     'var rel=document.createElement("span");rel.className="rel";var base=f.rel.split("/").pop();rel.textContent=base;' +
-    'row.appendChild(rel);row.appendChild(m);var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
-    'function folderRow(prefix,name,count,depth,key){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(26+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
+    'row.appendChild(fic);row.appendChild(rel);row.appendChild(m);var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
+    'function folderRow(prefix,name,count,depth,key){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(22+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
     'function renderTree(list,kind,depth,prefix){var out=[];var topFiles=list.filter(function(f){return f.rel.split("/").length===depth+1;});topFiles.forEach(function(f){out.push(fileRow(f,depth));});var folders={};list.forEach(function(f){var parts=f.rel.split("/");if(parts.length>depth+1){var name=parts[depth];var key=kind+":"+(prefix?prefix+"/":"")+name;if(!folders[name])folders[name]={files:[],key:key,prefix:(prefix?prefix+"/":"")+name};folders[name].files.push(f);}});Object.keys(folders).sort().forEach(function(name){var g=folders[name];var built=folderRow(g.prefix,name,g.files.length,depth,g.key);renderTree(g.files,kind,depth+1,g.prefix).forEach(function(n){built.body.appendChild(n);});out.push(built.row);out.push(built.body);});return out;}' +
     'function group(label,list,kind){var wrap=document.createElement("div");' +
     'var h=document.createElement("div");h.className="grphead";var ch=document.createElement("span");ch.className="chev";ch.textContent="\u25be";h.appendChild(ch);' +
@@ -120,7 +116,7 @@ function panelHtml(webview: vscode.Webview): string {
     'if(kind==="changes"&&list.length){var sa=document.createElement("button");sa.className="act";sa.textContent="\\u002b";sa.title="Stage all";sa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"stageAll"});});h.appendChild(sa);}' +
     'if(kind==="staged"&&list.length){var ua=document.createElement("button");ua.className="act";ua.textContent="\\u2212";ua.title="Unstage all";ua.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"unstageAll"});});h.appendChild(ua);}' +
     'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
-    'var body=document.createElement("div");if(list.length){var frag=document.createElement("div");renderTree(list,kind,0,"").forEach(function(n){frag.appendChild(n);});body.appendChild(frag);}else{var e0=document.createElement("div");e0.className="empty";e0.textContent="No changes";body.appendChild(e0);}' +
+    'var body=document.createElement("div");if(list.length){var frag=document.createElement("div");renderTree(list,kind,0,"").forEach(function(n){frag.appendChild(n);});body.appendChild(frag);}else{/* empty group: header only */}' +
     'wrap.appendChild(body);h.addEventListener("click",function(){var open=body.style.display!=="none";body.style.display=open?"none":"";ch.textContent=open?"\u25b8":"\u25be";});return wrap;}' +
     'function render(files){groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
     'groupsEl.appendChild(group("Staged Changes",staged,"staged"));groupsEl.appendChild(group("Changes",changes,"changes"));}' +
@@ -129,7 +125,7 @@ function panelHtml(webview: vscode.Webview): string {
     ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing\u2026",false);}' +
     ' if(m.type==="committed"){btn.disabled=false;msg.value="";setStatus("Committed \u2713",false);}' +
     ' if(m.type==="error"){btn.disabled=false;setStatus(m.message||"Error",true);} });' +
-    'document.getElementById("refreshBtn").addEventListener("click",function(){vscode.postMessage({type:"refresh"});});' +
+    'var rb=document.getElementById("refreshBtn");if(rb)rb.addEventListener("click",function(){vscode.postMessage({type:"refresh"});});' +
     'btn.addEventListener("click",function(){commit();});' +
     'function commit(){var text=msg.value.trim();if(!text){setStatus("Enter a commit message first.",true);msg.focus();return;}vscode.postMessage({type:"commit",message:text});}' +
     'vscode.postMessage({type:"ready"});' +
