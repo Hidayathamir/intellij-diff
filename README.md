@@ -6,17 +6,18 @@ counterpart blocks — like IntelliJ IDEA, inside VS Code.
 Review changes against Git HEAD, or against a file or your clipboard,
 without losing track of which block changed to which.
 
-## Why this extension?
+## IntelliJ-Like Diff vs. native VS Code diff — at a glance
 
-Native VS Code diff shows two panes with hatched filler rows. Inserted or
-deleted blocks push line numbers apart, and there is no visual link between
-a block on the left and its counterpart on the right. You match them by eye.
+|  | **IntelliJ-Like Diff (this extension)** | **Native VS Code diff** |
+| --- | --- | --- |
+| Counterpart link | ✅ Connector polygon per changed block | ❌ None — match blocks by eye |
+| Filler rows | ✅ None; real line numbers in both panes | ❌ Hatched blank rows; line numbers drift apart |
+| Scroll | ✅ Panes aligned to counterpart lines (untick *Independent scroll* to scroll freely) | ❌ Independent panes, held apart by filler rows |
+| Change types | ✅ Deleted / inserted / replaced — red / green / blue | ❌ Red/green highlights only |
 
-IntelliJ-Like Diff draws a connector polygon between each changed block in
-**Original (HEAD)** and its counterpart in **Modified**, and keeps the panes
-aligned to those counterpart lines as you scroll.
+### This extension
 
-### IntelliJ-Like Diff
+> Same file, same changes — connectors show exactly which block became which.
 
 ![IntelliJ-Like Diff: Original (HEAD) on the left, Modified on the right, with connector polygons linking changed blocks](./media/intellij-diff.png)
 
@@ -26,28 +27,18 @@ aligned to those counterpart lines as you scroll.
   blue = replaced (edited).
 - **Counterpart-aligned scrolling** — panes scroll together to matching
   lines by default. Tick **Independent scroll** to scroll each pane on its own.
-- **No filler rows** — each pane shows its own real line numbers.
+- **No filler rows** — each pane shows its own real line numbers:
   Original lines `10–13` stay `10–13`; Modified lines `16–17` stay `16–17`.
 
 ### Native VS Code diff
+
+> Same file, same changes — hatched filler rows, no link between panes.
 
 ![Native VS Code diff: hatched filler rows, no connectors between panes](./media/native-vscode-diff.png)
 
 - Hatched filler rows fill the gaps, so line numbers drift between panes.
 - No connector — counterpart blocks must be matched by eye.
 - Red/green highlights only — deleted vs. modified is harder to tell apart.
-- GitLens blame overlays and other editor chrome add visual noise when you
-  only want to review the change itself.
-
-### Comparison
-
-| Capability | IntelliJ-Like Diff | Native VS Code diff |
-| --- | --- | --- |
-| Counterpart link | Connector polygon per changed block | None |
-| Scroll behavior | Aligned to counterpart lines (optional independent scroll) | Independent panes, kept apart by filler rows |
-| Change types | Deleted / inserted / replaced, each with its own color | Red/green row highlights |
-| Filler rows | None; real line numbers in both panes | Hatched blank filler rows |
-| Open from | Editor title icon, context menus, Command Palette | Git: Open Changes and similar flows |
 
 ## Usage
 
