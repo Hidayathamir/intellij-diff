@@ -12,6 +12,7 @@ const data = (window as any).__DATA__ as {
 const bodyEl = document.getElementById('body')!;
 const panesEl = document.getElementById('panes')!;
 const svg = document.getElementById('connectors') as unknown as SVGSVGElement;
+const mapEl = document.getElementById('changemap') as HTMLElement | null;
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -168,10 +169,110 @@ function bindScroll() {
       syncing = false;
     }
     drawConnectors();
+    updateMapViewport();
   };
   indepBox?.addEventListener('change', () => { if (indepBox && !indepBox.checked) alignPanes(); });
   leftPane.onscroll = onScroll(leftPane, rightPane, true);
   rightPane.onscroll = onScroll(rightPane, leftPane, false);
+}
+
+/* --- Change map (minimap) + Open File --- */
+const MAP_COLORS: Record<string, string> = {
+  insert: 'rgba(81,201,102,.85)',
+  delete: 'rgba(244,135,113,.85)',
+  replace: 'rgba(84,149,214,.85)',
+};
+function totalLines(side: 'o' | 'm'): number {
+  let n = 0;
+  for (const b of data.diff) n += side === 'o' ? b.oLines.length : b.mLines.length;
+  return Math.max(1, n);
+}
+function buildChangeMap() {
+  if (!mapEl) return;
+  const total = totalLines('m') + totalLines('o');
+  mapEl.innerHTML = '';
+  data.diff.forEach((b, bi) => {
+    if (b.type === 'equal') return;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.background = MAP_COLORS[b.type] || MAP_COLORS.replace;
+    // Position by modified side when present, else original side (delete-only).
+    const start = b.type === 'delete' ? b.oStart / totalLines('o') : b.mStart / totalLines('m');
+    const len = b.type === 'delete' ? Math.max(1, b.oLines.length) / totalLines('o') : Math.max(1, b.mLines.length) / totalLines('m');
+    bar.style.top = `${(start * 100).toFixed(2)}%`;
+    bar.style.height = `${Math.max(0.6, len * 100).toFixed(2)}%`;
+    bar.title = `${b.type} — line ${(b.type === 'delete' ? b.oStart : b.mStart) + 1}`;
+    bar.setAttribute('data-block', `b${bi}`);
+    mapEl.appendChild(bar);
+  });
+  const vp = document.createElement('div');
+  vp.className = 'viewport';
+  vp.id = 'mapViewport';
+  mapEl.appendChild(vp);
+  void total;
+}
+function updateMapViewport() {
+  if (!mapEl) return;
+  const vp = mapEl.querySelector('#mapViewport') as HTMLElement | null;
+  if (!vp) return;
+  const right = panesEl.querySelector('.pane.right') as HTMLElement | null;
+  if (!right || !right.scrollHeight) return;
+  const top = right.scrollTop / right.scrollHeight;
+  const h = right.clientHeight / right.scrollHeight;
+  vp.style.top = `${(top * 100).toFixed(2)}%`;
+  vp.style.height = `${(h * 100).toFixed(2)}%`;
+}
+function jumpToBlock(bi: number) {
+  const b = data.diff[bi];
+  if (!b) return;
+  const leftPane = panesEl.querySelector('.pane.left') as HTMLElement | null;
+  const rightPane = panesEl.querySelector('.pane.right') as HTMLElement | null;
+  if (!leftPane || !rightPane) return;
+  syncing = true;
+  if (b.type !== 'insert') scrollPaneToLine(leftPane, b.oStart);
+  if (b.type !== 'delete') scrollPaneToLine(rightPane, b.mStart);
+  // Align counterpart so both panes stay in sync after jump.
+  const mapped = b.type === 'delete' ? counterpart(b.oStart, true) : counterpart(b.mStart, false);
+  if (mapped >= 0) {
+    if (b.type === 'delete') scrollPaneToLine(rightPane, mapped);
+    else scrollPaneToLine(leftPane, mapped);
+  }
+  syncing = false;
+  drawConnectors();
+  updateMapViewport();
+}
+function bindChangeMap() {
+  if (!mapEl) return;
+  buildChangeMap();
+  mapEl.addEventListener('click', (ev: MouseEvent) => {
+    const t = ev.target as HTMLElement;
+    const host = t.closest('[data-block]') as HTMLElement | null;
+    if (host) {
+      const m = (host.getAttribute('data-block') || '').match(/b(\d+)/);
+      if (m) { jumpToBlock(parseInt(m[1], 10)); return; }
+    }
+    // Click empty track: jump to nearest change by Y fraction.
+    const r = mapEl.getBoundingClientRect();
+    if (!r.height) return;
+    const frac = (ev.clientY - r.top) / r.height;
+    const total = totalLines('m');
+    let best = -1; let bestDist = Infinity;
+    data.diff.forEach((b, bi) => {
+      if (b.type === 'equal') return;
+      const s = (b.type === 'delete' ? b.oStart / totalLines('o') : b.mStart / total) ;
+      const d = Math.abs(s - frac);
+      if (d < bestDist) { bestDist = d; best = bi; }
+    });
+    if (best >= 0) jumpToBlock(best);
+  });
+}
+function bindOpenFile() {
+  const btn = document.getElementById('openFileBtn') as HTMLButtonElement | null;
+  if (!btn) return;
+  const vscode = (window as any).acquireVsCodeApi ? (window as any).acquireVsCodeApi() : null;
+  btn.addEventListener('click', () => {
+    if (vscode) vscode.postMessage({ type: 'openFile' });
+  });
 }
 
 function blockIdx(el: HTMLElement): number {
@@ -202,8 +303,12 @@ function insertionY(paneSel: string, bi: number): number {
 function hasContentLeft(b: Block): boolean { return b.type === 'delete' || b.type === 'replace' || (b.type === 'equal' && b.oLines.length > 0); }
 function hasContentRight(b: Block): boolean { return b.type === 'insert' || b.type === 'replace' || (b.type === 'equal' && b.mLines.length > 0); }
 
+let drawQueued = false;
 function drawConnectors() {
+  if (drawQueued) return;
+  drawQueued = true;
   requestAnimationFrame(() => {
+    drawQueued = false;
     const w = bodyEl.clientWidth;
     const h = bodyEl.clientHeight;
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -329,4 +434,42 @@ function alignPanes() {
   drawConnectors();
 }
 
+// First paint often runs before panel size/fonts settle; scroll used to
+// retrigger drawConnectors and mask the stale geometry (misaligned connectors).
+// Redraw when layout settles: size observer, fonts, visibility, and a few
+// deferred frames, but only if geometry actually changed.
+let lastGeom = '';
+function geomKey(): string {
+  const g = panesEl.querySelector('.gutter');
+  const l = panesEl.querySelector('.pane.left');
+  const r = panesEl.querySelector('.pane.right');
+  const rect = (e: Element | null) => {
+    if (!e) return '';
+    const b = (e as HTMLElement).getBoundingClientRect();
+    return `${b.left|0},${b.top|0},${b.width|0}x${b.height|0}`;
+  };
+  return `${bodyEl.clientWidth}x${bodyEl.clientHeight}|${rect(g)}|${rect(l)}|${rect(r)}`;
+}
+function redrawIfSettled() {
+  const key = geomKey();
+  if (key !== lastGeom) { lastGeom = key; drawConnectors(); }
+}
+function observeSettle() {
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => redrawIfSettled());
+    ro.observe(bodyEl);
+    ro.observe(panesEl);
+  }
+  document.fonts?.ready.then(() => redrawIfSettled()).catch(() => undefined);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawIfSettled(); });
+  // Deferred frames cover panel reveal jumps with no resize event.
+  for (const ms of [0, 50, 150, 350, 700]) setTimeout(redrawIfSettled, ms);
+  requestAnimationFrame(() => requestAnimationFrame(redrawIfSettled));
+}
+
 render();
+bindChangeMap();
+bindOpenFile();
+updateMapViewport();
+observeSettle();
+redrawIfSettled();

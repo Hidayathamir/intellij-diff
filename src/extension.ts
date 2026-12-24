@@ -467,11 +467,11 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
     await this.pushFiles();
   }
 }
-function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: string, modified: string, fileName: string): string {
+function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: string, modified: string, fileName: string, fsPath?: string): string {
   const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media', 'webview.js'));
   const diff = computeDiff(original, modified);
-  const payload = JSON.stringify({ original, modified, fileName, diff }).replace(/</g, '\\u003c');
+  const payload = JSON.stringify({ original, modified, fileName, fsPath: fsPath || '', diff }).replace(/</g, '\\u003c');
   const csp = `default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' ${webview.cspSource}; img-src ${webview.cspSource} data:; font-src ${webview.cspSource} data:;`;
   return `<!DOCTYPE html>
 <html>
@@ -485,12 +485,20 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: 
   #toolbar { display:flex; align-items:center; gap:14px; padding:6px 12px; background:#252526; border-bottom:1px solid #333; font-size:12px; height:33px; }
   #toolbar .title { font-weight:600; }
   #toolbar label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+  #toolbar .spacer { flex:1 1 auto; }
+  #openFileBtn { background:#3c3c3c; color:#ddd; border:1px solid #555; border-radius:3px; padding:2px 10px; font-size:11px; cursor:pointer; white-space:nowrap; }
+  #openFileBtn:hover { background:#0e639c; }
+  /* Change map (minimap): right-edge bars per changed block, like VS Code SCM diff overview. */
+  #mapwrap { flex:0 0 14px; width:14px; min-width:14px; position:relative; background:#252526; border-left:1px solid #333; }
+  #changemap { position:absolute; top:0; left:0; width:100%; height:100%; cursor:pointer; }
+  #changemap .bar { position:absolute; left:2px; right:2px; min-height:2px; border-radius:1px; }
+  #changemap .viewport { position:absolute; left:0; right:0; background:rgba(255,255,255,.08); border-top:1px solid rgba(255,255,255,.25); border-bottom:1px solid rgba(255,255,255,.25); pointer-events:none; }
   #meta { margin-left:auto; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #scroll { position:relative; height:calc(100% - 33px); overflow:hidden; display:flex; flex-direction:column; } #body { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; }
+  #scroll { position:relative; height:calc(100% - 33px); overflow:hidden; display:flex; flex-direction:column; } #body { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; display:flex; flex-direction:row; align-items:stretch; }
   #body { position:relative; min-height:100%; }
   #connectors { position:absolute; top:0; left:0; z-index:6; pointer-events:none; overflow:hidden; }
   /* independent panes: no filler/gap rows; thin boundary lines drawn in SVG */
-  #panes { display:flex; align-items:stretch; width:100%; height:100%; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; line-height:19px; }
+  #panes { display:flex; align-items:stretch; flex:1 1 auto; min-width:0; width:100%; height:100%; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:13px; line-height:19px; }
   .pane { flex:1 1 0; min-width:0; display:flex; flex-direction:column; overflow-y:auto; overflow-x:hidden; height:100%; min-height:0; }
   .gutter { flex:0 0 28px; width:28px; min-width:28px; background:#252526; border-left:1px solid #333; border-right:1px solid #333; align-self:stretch; }
   .frag { display:flex; flex-direction:column; }
@@ -525,10 +533,12 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: 
 <div id="toolbar">
   <span class="title">IntelliJ Diff</span>
   <label><input type="checkbox" id="independentScroll" title="Off: panes scroll together to counterpart lines. On: each pane scrolls independently."> Independent scroll</label>
+  <span class="spacer"></span>
+  <button id="openFileBtn" title="Open file in editor">&#8599; Open File</button>
 </div>
 <div id="scroll">
-  <div class="lbl"><span>Original (HEAD)</span><span style="flex:0 0 28px"></span><span>Modified</span></div>
-  <div id="body"><div id="panes"></div><svg id="connectors" preserveAspectRatio="none"></svg></div>
+  <div class="lbl"><span>Original (HEAD)</span><span style="flex:0 0 28px"></span><span>Modified</span><span style="flex:0 0 14px"></span></div>
+  <div id="body"><div id="panes"></div><svg id="connectors" preserveAspectRatio="none"></svg><div id="mapwrap"><div id="changemap" title="Changes map — click a bar to jump"></div></div></div>
   <div id="error"></div>
 </div>
 <script nonce="${nonce}" src="${scriptUri}"></script>
@@ -537,22 +547,34 @@ function buildHtml(webview: vscode.Webview, extensionUri: vscode.Uri, original: 
 }
 
 let diffPanel: vscode.WebviewPanel | undefined;
+let diffPanelFsPath = '';
+async function registerDiffPanel(panel: vscode.WebviewPanel) {
+  panel.onDidDispose(() => { if (diffPanel === panel) diffPanel = undefined; });
+  panel.webview.onDidReceiveMessage(async (m: any) => {
+    if (m && m.type === 'openFile' && diffPanelFsPath) {
+      try { await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(diffPanelFsPath)), { viewColumn: vscode.ViewColumn.Active }); }
+      catch { /* file deleted: ignore */ }
+    }
+  });
+}
 async function openDiffPanel(context: vscode.ExtensionContext, fsPath: string, original: string, modified: string) {
   const fileName = path.basename(fsPath);
+  diffPanelFsPath = fsPath;
   if (diffPanel) {
     diffPanel.title = `IntelliJ Diff: ${fileName}`;
-    diffPanel.webview.html = buildHtml(diffPanel.webview, context.extensionUri, original, modified, fileName);
-    diffPanel.reveal(vscode.ViewColumn.Beside);
+    diffPanel.webview.html = buildHtml(diffPanel.webview, context.extensionUri, original, modified, fileName, fsPath);
+    // Active (not Beside): replace the file editor in its group — one page, no split.
+    diffPanel.reveal(vscode.ViewColumn.Active);
     return;
   }
-  const panel = vscode.window.createWebviewPanel('intellijDiff', `IntelliJ Diff: ${fileName}`, vscode.ViewColumn.Beside, {
+  const panel = vscode.window.createWebviewPanel('intellijDiff', `IntelliJ Diff: ${fileName}`, vscode.ViewColumn.Active, {
     enableScripts: true,
     retainContextWhenHidden: true,
     localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
   });
   diffPanel = panel;
-  panel.onDidDispose(() => { if (diffPanel === panel) diffPanel = undefined; });
-  panel.webview.html = buildHtml(panel.webview, context.extensionUri, original, modified, fileName);
+  await registerDiffPanel(panel);
+  panel.webview.html = buildHtml(panel.webview, context.extensionUri, original, modified, fileName, fsPath);
 }
 
 export async function activate(context: vscode.ExtensionContext) {
