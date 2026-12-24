@@ -56,6 +56,14 @@ function iconUri(webview: any, pkg: IconPkg, defId: string | undefined): string 
   }
   return '';
 }
+function decodeFontChar(raw: string): string {
+  const s = String(raw || '');
+  const m = s.match(/^\\+?U\+([0-9a-fA-F]{4,6})$/i) || s.match(/^\\([0-9a-fA-F]{4,6})$/);
+  if (m) { try { return String.fromCodePoint(parseInt(m[1], 16)); } catch { return s; } }
+  const m2 = s.match(/^\\u([0-9a-fA-F]{4})$/i);
+  if (m2) return String.fromCharCode(parseInt(m2[1], 16));
+  return s;
+}
 type IconSpec = { uri: string; ch: string; color: string; fontId: string };
 function iconSpec(webview: any, pkg: IconPkg | null, kind: 'file' | 'folder', name: string, expanded: boolean, langId: string): IconSpec {
   const empty: IconSpec = { uri: '', ch: '', color: '', fontId: '' };
@@ -65,7 +73,7 @@ function iconSpec(webview: any, pkg: IconPkg | null, kind: 'file' | 'folder', na
   const defs = (pkg.theme as any).iconDefinitions || {};
   const def = defs[defId] || {};
   if (def.iconPath) return { uri: iconUri(webview, pkg, defId), ch: '', color: '', fontId: '' };
-  if (def.fontCharacter) return { uri: '', ch: String(def.fontCharacter), color: String(def.fontColor || ''), fontId: String(def.fontId || '') };
+  if (def.fontCharacter) return { uri: '', ch: decodeFontChar(String(def.fontCharacter)), color: String(def.fontColor || ''), fontId: String(def.fontId || '') };
   return empty;
 }
 function iconFontCss(webview: any, pkg: IconPkg | null): string {
