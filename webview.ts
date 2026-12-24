@@ -202,8 +202,12 @@ function insertionY(paneSel: string, bi: number): number {
 function hasContentLeft(b: Block): boolean { return b.type === 'delete' || b.type === 'replace' || (b.type === 'equal' && b.oLines.length > 0); }
 function hasContentRight(b: Block): boolean { return b.type === 'insert' || b.type === 'replace' || (b.type === 'equal' && b.mLines.length > 0); }
 
+let drawQueued = false;
 function drawConnectors() {
+  if (drawQueued) return;
+  drawQueued = true;
   requestAnimationFrame(() => {
+    drawQueued = false;
     const w = bodyEl.clientWidth;
     const h = bodyEl.clientHeight;
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -329,4 +333,39 @@ function alignPanes() {
   drawConnectors();
 }
 
+// First paint often runs before panel size/fonts settle; scroll used to
+// retrigger drawConnectors and mask the stale geometry (misaligned connectors).
+// Redraw when layout settles: size observer, fonts, visibility, and a few
+// deferred frames, but only if geometry actually changed.
+let lastGeom = '';
+function geomKey(): string {
+  const g = panesEl.querySelector('.gutter');
+  const l = panesEl.querySelector('.pane.left');
+  const r = panesEl.querySelector('.pane.right');
+  const rect = (e: Element | null) => {
+    if (!e) return '';
+    const b = (e as HTMLElement).getBoundingClientRect();
+    return `${b.left|0},${b.top|0},${b.width|0}x${b.height|0}`;
+  };
+  return `${bodyEl.clientWidth}x${bodyEl.clientHeight}|${rect(g)}|${rect(l)}|${rect(r)}`;
+}
+function redrawIfSettled() {
+  const key = geomKey();
+  if (key !== lastGeom) { lastGeom = key; drawConnectors(); }
+}
+function observeSettle() {
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => redrawIfSettled());
+    ro.observe(bodyEl);
+    ro.observe(panesEl);
+  }
+  document.fonts?.ready.then(() => redrawIfSettled()).catch(() => undefined);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) redrawIfSettled(); });
+  // Deferred frames cover panel reveal jumps with no resize event.
+  for (const ms of [0, 50, 150, 350, 700]) setTimeout(redrawIfSettled, ms);
+  requestAnimationFrame(() => requestAnimationFrame(redrawIfSettled));
+}
+
 render();
+observeSettle();
+redrawIfSettled();

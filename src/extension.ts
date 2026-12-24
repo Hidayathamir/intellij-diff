@@ -542,10 +542,11 @@ async function openDiffPanel(context: vscode.ExtensionContext, fsPath: string, o
   if (diffPanel) {
     diffPanel.title = `IntelliJ Diff: ${fileName}`;
     diffPanel.webview.html = buildHtml(diffPanel.webview, context.extensionUri, original, modified, fileName);
-    diffPanel.reveal(vscode.ViewColumn.Beside);
+    // Active (not Beside): replace the file editor in its group — one page, no split.
+    diffPanel.reveal(vscode.ViewColumn.Active);
     return;
   }
-  const panel = vscode.window.createWebviewPanel('intellijDiff', `IntelliJ Diff: ${fileName}`, vscode.ViewColumn.Beside, {
+  const panel = vscode.window.createWebviewPanel('intellijDiff', `IntelliJ Diff: ${fileName}`, vscode.ViewColumn.Active, {
     enableScripts: true,
     retainContextWhenHidden: true,
     localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
