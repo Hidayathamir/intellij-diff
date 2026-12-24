@@ -2,7 +2,7 @@
   "name": "vscode-intellij-diff",
   "displayName": "IntelliJ-Like Diff",
   "description": "Side-by-side diff with synchronized scroll and connector lines, like IntelliJ IDEA.",
-  "version": "0.11.17",
+  "version": "0.11.18",
   "publisher": "hidayathamir",
   "license": "MIT",
   "icon": "media/icon.png",
