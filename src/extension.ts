@@ -158,7 +158,7 @@ async function openDiffForFile(context: vscode.ExtensionContext, fsPath: string)
 
 function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
   const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-  const csp = "default-src 'none'; style-src " + webview.cspSource + " 'unsafe-inline'; script-src 'nonce-" + nonce + "'; font-src " + webview.cspSource + ";";
+  const csp = "default-src 'none'; style-src " + webview.cspSource + " 'unsafe-inline'; script-src 'nonce-" + nonce + "'; img-src " + webview.cspSource + " data:; font-src " + webview.cspSource + ";";
   return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
     '<meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -274,7 +274,8 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
     view.onDidChangeVisibility(() => { if (view.visible) void this.pushFiles(); });
     this.iconPkg = loadIconTheme();
     const iconRoot = this.iconPkg ? vscode.Uri.file(this.iconPkg.roots[0]) : null;
-    view.webview.options = { enableScripts: true, localResourceRoots: iconRoot ? [vscode.Uri.joinPath(this.context.extensionUri, 'media'), iconRoot] : [vscode.Uri.joinPath(this.context.extensionUri, 'media')] };
+    const mediaRoot = vscode.Uri.joinPath(this.context.extensionUri, 'media');
+    view.webview.options = { enableScripts: true, localResourceRoots: iconRoot ? [mediaRoot, iconRoot] : [mediaRoot] };
     view.webview.html = panelHtml(view.webview, this.context.extensionUri);
     void this.pushFiles();
     this.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(async e => {
