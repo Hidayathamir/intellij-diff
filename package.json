@@ -16,9 +16,6 @@
     "Other"
   ],
   "activationEvents": [
-    "onCommand:intellijDiff.open",
-    "onCommand:intellijDiff.openWithHEAD",
-    "onView:intellijDiff.panel",
     "onStartupFinished"
   ],
   "main": "./out/extension.js",
@@ -100,7 +97,8 @@
         {
           "id": "intellijDiff.panel",
           "name": "Changed Files",
-          "type": "webview"
+          "type": "webview",
+          "icon": "media/icon.svg"
         }
       ]
     }
