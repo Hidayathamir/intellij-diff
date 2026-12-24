@@ -13,3 +13,5 @@ node_modules/**
 webview.ts
 media/monaco/**
 .playwright-cli/**
+media/native-vscode-diff.png
+docs/**
