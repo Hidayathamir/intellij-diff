@@ -5,7 +5,111 @@ import { promisify } from 'util';
 import { computeDiff } from './diff';
 
 const exec = promisify(cp.exec);
+const fs = require('fs');
 
+type IconThemeData = {
+  iconDefinitions: Record<string, { iconPath?: string; fontCharacter?: string; fontColor?: string; fontId?: string }>;
+  file?: string; folder?: string; folderExpanded?: string;
+  fileExtensions?: Record<string, string>; fileNames?: Record<string, string>;
+  folderNames?: Record<string, string>; folderNamesExpanded?: Record<string, string>;
+  languageIds?: Record<string, string>;
+  light?: any;
+};
+type IconPkg = { theme: IconThemeData; baseDir: string; roots: string[]; webview: any };
+function extractThemeWorks(pkgPaths: string[]): any {
+  const all: any[] = [];
+  for (const p of pkgPaths) {
+    try {
+      const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+      for (const t of ((d.contributes && d.contributes.iconThemes) || [])) {
+        if (t && t.id && t.path) all.push({ id: String(t.id), path: String(t.path), provider: d.publisher && d.name ? `${d.publisher}.${d.name}` : '', extDir: path.dirname(p) });
+      }
+    } catch { /* skip bad package */ }
+  }
+  return all;
+}
+function loadIconTheme(): IconPkg | null {
+  try {
+    const id = vscode.workspace.getConfiguration('workbench').get<string>('iconTheme', '');
+    if (!id) return null;
+    const exts: any[] = (vscode.extensions as any).all || [];
+    for (const e of exts) {
+      const themes = ((e.packageJSON && e.packageJSON.contributes && e.packageJSON.contributes.iconThemes) || []) as any[];
+      for (const t of themes) {
+        if (t.id === id) {
+          const themePath = path.join(e.extensionPath, String(t.path));
+          const theme = JSON.parse(fs.readFileSync(themePath, 'utf8')) as IconThemeData;
+          return { theme, baseDir: path.dirname(themePath), roots: [e.extensionPath], webview: null };
+        }
+      }
+    }
+    return null;
+  } catch { return null; }
+}
+function iconUri(webview: any, pkg: IconPkg, defId: string | undefined): string {
+  if (!defId) return '';
+  const defs = (pkg.theme as any).iconDefinitions || {};
+  const def = defs[defId] || {};
+  if (def.iconPath) {
+    const abs = path.resolve(pkg.baseDir, String(def.iconPath));
+    try { return webview.asWebviewUri(vscode.Uri.file(abs)).toString(); } catch { return ''; }
+  }
+  return '';
+}
+function resolveIconDef(pkg: IconPkg, kind: 'file' | 'folder', name: string, expanded: boolean, langId: string): string {
+  const t: any = pkg.theme;
+  const defs = t.iconDefinitions || {};
+  const pick = (ids: any): string => {
+    if (!ids) return '';
+    for (const id of ids) { const d = defs[id]; if (d && (d.iconPath || d.fontCharacter)) return String(id); }
+    return String(ids[0] || '');
+  };
+  if (kind === 'folder') {
+    const names = expanded ? (t.folderNamesExpanded || {}) : (t.folderNames || {});
+    const defsN = expanded ? (t.folderNamesExpanded || t.folderNames || {}) : (t.folderNames || {});
+    const m = names[name] || defsN[name];
+    if (m) return pick([m]);
+    const all = [...Object.keys(names), ...Object.keys(defsN)].find(k => k.toLowerCase() === name.toLowerCase());
+    if (all) return pick([names[all] || defsN[all]]);
+    return pick([expanded ? t.folderExpanded : t.folder, t.folder, t.folderExpanded]);
+  }
+  const fn = t.fileNames || {};
+  if (fn[name]) return pick([fn[name]]);
+  const fnk = Object.keys(fn).find(k => k.toLowerCase() === name.toLowerCase());
+  if (fnk) return pick([fn[fnk]]);
+  const suffix = Object.keys(fn).filter(k => k.length > 0 && name.toLowerCase().endsWith(k.toLowerCase()) && k.indexOf('.') >= 0).sort((a, b) => b.length - a.length)[0];
+  if (suffix) return pick([fn[suffix]]);
+  const fe = t.fileExtensions || {};
+  const base = name.toLowerCase();
+  const extKeys = Object.keys(fe).sort((a, b) => b.length - a.length);
+  for (const k of extKeys) { if (base === k || base.endsWith('.' + k)) return pick([fe[k]]); }
+  if (langId && t.languageIds && t.languageIds[langId]) return pick([t.languageIds[langId]]);
+  return pick([t.file]);
+}
+function languageIdFor(fsPath: string, name: string): string {
+  try {
+    const doc = vscode.workspace.textDocuments.find(d => d.uri.fsPath === fsPath);
+    if (doc && (doc as any).languageId) return String((doc as any).languageId);
+  } catch { /* ignore */ }
+  const n = name.toLowerCase();
+  if (n.endsWith('.go')) return 'go';
+  if (n.endsWith('.sh') || n.endsWith('.bash') || n.endsWith('.zsh')) return 'shellscript';
+  if (n.endsWith('.md') || n.endsWith('.markdown')) return 'markdown';
+  if (n.endsWith('.http') || n.endsWith('.rest')) return 'http';
+  if (n.endsWith('.txt')) return 'plaintext';
+  return '';
+}
+function iconForFile(pkg: IconPkg | null, webview: any, fsPath: string, name: string): string {
+  if (!pkg) return '';
+  const defId = resolveIconDef(pkg, 'file', name, false, languageIdFor(fsPath, name));
+  return iconUri(webview, pkg, defId);
+}
+function iconForFolder(pkg: IconPkg | null, webview: any, name: string, expanded: boolean): string {
+  if (!pkg) return '';
+  const last = name.split('/').pop() || name;
+  const defId = resolveIconDef(pkg, 'folder', last, expanded, '');
+  return iconUri(webview, pkg, defId);
+}
 async function getHeadContent(fsPath: string): Promise<string> {
   const dir = path.dirname(fsPath);
   const file = path.basename(fsPath);
@@ -95,7 +199,7 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     '.folder .fcnt{color:var(--vscode-descriptionForeground,#8b8b8b);font-size:11px}' +
     '.file .fic,.folder .fic{flex:0 0 18px;text-align:center;font-size:13px}' +
     '.file .chev{font-size:10px;flex:0 0 14px;text-align:center;visibility:hidden}' +
-    '.fic svg{display:block;margin:0 auto}' +
+    '.fic svg{display:block;margin:0 auto}.fic img{width:16px;height:16px;display:block}.fic .seti{font-family:seti;font-size:13px;line-height:16px}' +
     '.file .rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.file .meta{flex:0 0 auto;margin-left:auto;font-size:11px;font-weight:400;padding-right:2px}' +
     '.cM{color:var(--vscode-gitDecoration-modifiedResourceForeground,#e2c08d)}.cA{color:var(--vscode-gitDecoration-addedResourceForeground,#73c991)}.cD{color:var(--vscode-gitDecoration-deletedResourceForeground,#f48771)}.cU{color:var(--vscode-gitDecoration-untrackedResourceForeground,#73c991)}' +
@@ -136,8 +240,8 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     'var c=(f.code||"?").toUpperCase();var cls="cU";if(c==="D")cls="cD";else if(c==="A")cls="cA";else if(c==="M")cls="cM";' +
     'var m=document.createElement("span");m.className="meta "+cls;m.textContent=c;' +
     'var rel=document.createElement("span");rel.className="rel";var base=f.rel.split("/").pop();rel.textContent=base;' +
-    'var fic=document.createElement("span");fic.className="fic";fic.innerHTML="<svg width=\\"16\\" height=\\"16\\" viewBox=\\"0 0 16 16\\" fill=\\"#cccccc\\" aria-hidden=\\"true\\"><path d=\\"M2 2h7l3 3v9H2z\\"/><path d=\\"M9 2v3h3\\" fill=\\"none\\" stroke=\\"#252526\\" stroke-width=\\"1\\"/></svg>";var fch=document.createElement("span");fch.className="chev";fch.textContent="\\u25b8";row.appendChild(fch);row.appendChild(fic);row.appendChild(rel);var opn=document.createElement("button");opn.className="act";opn.textContent="\\u2197";opn.title="Open file";opn.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"openFile",fsPath:f.fsPath});});row.appendChild(opn);if(!f.staged){var disc=document.createElement("button");disc.className="act";disc.textContent="\\u21a9";disc.title="Discard changes";disc.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discard",fsPath:f.fsPath,code:f.code});});row.appendChild(disc);}var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.appendChild(m);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
-    'function folderRow(prefix,name,count,depth,key,staged){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(22+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fic2=document.createElement("span");fic2.className="fic";fic2.innerHTML="<svg width=\\"16\\" height=\\"16\\" viewBox=\\"0 0 16 16\\" fill=\\"#dcb67a\\" aria-hidden=\\"true\\"><path d=\\"M1 3h5l2 2h7v8H1z\\"/></svg>";row.appendChild(fic2);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);if(!staged){var fd=document.createElement("button");fd.className="act";fd.textContent="\\u21a9";fd.title="Discard folder changes";fd.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discardFolder",prefix:prefix});});row.appendChild(fd);}var fa=document.createElement("button");fa.className="act";fa.textContent=staged?"\\u2212":"\\u002b";fa.title=staged?"Unstage folder":"Stage folder";fa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:staged?"unstageFolder":"stageFolder",prefix:prefix});});row.appendChild(fa);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
+    'var fic=document.createElement("span");fic.className="fic";if(f.iconUri){var im=document.createElement("img");im.src=f.iconUri;im.alt="";fic.appendChild(im);}else{var ic=iconFor(f.rel.split("/").pop());var sp=document.createElement("span");sp.className="seti";sp.style.color=ic.color;sp.textContent=ic.ch;fic.appendChild(sp);}var fch=document.createElement("span");fch.className="chev";fch.textContent="\\u25b8";row.appendChild(fch);row.appendChild(fic);row.appendChild(rel);var opn=document.createElement("button");opn.className="act";opn.textContent="\\u2197";opn.title="Open file";opn.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"openFile",fsPath:f.fsPath});});row.appendChild(opn);if(!f.staged){var disc=document.createElement("button");disc.className="act";disc.textContent="\\u21a9";disc.title="Discard changes";disc.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discard",fsPath:f.fsPath,code:f.code});});row.appendChild(disc);}var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.appendChild(m);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
+    'function folderRow(prefix,name,count,depth,key,staged){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(22+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fic2=document.createElement("span");fic2.className="fic";var furi=folderIcons[prefix]||"";if(furi){var im2=document.createElement("img");im2.src=furi;im2.alt="";fic2.appendChild(im2);}else{fic2.innerHTML="<svg width=\\"16\\" height=\\"16\\" viewBox=\\"0 0 16 16\\" fill=\\"#dcb67a\\" aria-hidden=\\"true\\"><path d=\\"M1 3h5l2 2h7v8H1z\\"/></svg>";}row.appendChild(fic2);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);if(!staged){var fd=document.createElement("button");fd.className="act";fd.textContent="\\u21a9";fd.title="Discard folder changes";fd.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discardFolder",prefix:prefix});});row.appendChild(fd);}var fa=document.createElement("button");fa.className="act";fa.textContent=staged?"\\u2212":"\\u002b";fa.title=staged?"Unstage folder":"Stage folder";fa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:staged?"unstageFolder":"stageFolder",prefix:prefix});});row.appendChild(fa);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
     'function renderTree(list,kind,depth,prefix){var out=[];var topFiles=list.filter(function(f){return f.rel.split("/").length===depth+1;});var folders={};list.forEach(function(f){var parts=f.rel.split("/");if(parts.length>depth+1){var name=parts[depth];var key=kind+":"+(prefix?prefix+"/":"")+name;if(!folders[name])folders[name]={files:[],key:key,prefix:(prefix?prefix+"/":"")+name};folders[name].files.push(f);}});Object.keys(folders).sort().forEach(function(name){var g=folders[name];var label=name,fullPrefix=g.prefix,chainDepth=depth,chainFiles=g.files;while(chainFiles.length&&chainFiles.every(function(f){return f.rel.split("/").length>chainDepth+1;})&&!chainFiles.some(function(f){return f.rel.split("/").length===chainDepth+2;})){var sub={};chainFiles.forEach(function(f){var p=f.rel.split("/");if(p.length>chainDepth+2){(sub[p[chainDepth+1]]=sub[p[chainDepth+1]]||[]).push(f);}});var sk=Object.keys(sub);if(sk.length!==1)break;label=label+"/"+sk[0];chainDepth++;chainFiles=sub[sk[0]];fullPrefix=chainFiles[0].rel.split("/").slice(0,chainDepth+1).join("/");}var built=folderRow(fullPrefix,label,g.files.length,depth,g.key,kind==="staged");renderTree(chainFiles,kind,chainDepth+1,fullPrefix).forEach(function(n){built.body.appendChild(n);});out.push(built.row);out.push(built.body);});topFiles.forEach(function(f){out.push(fileRow(f,depth));});return out;}' +
     'function group(label,list,kind){var wrap=document.createElement("div");' +
     'var h=document.createElement("div");h.className="grphead";var ch=document.createElement("span");ch.className="chev";ch.textContent="\u25be";h.appendChild(ch);' +
@@ -147,10 +251,10 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
     'var body=document.createElement("div");if(list.length){var frag=document.createElement("div");renderTree(list,kind,0,"").forEach(function(n){frag.appendChild(n);});body.appendChild(frag);}else{/* empty group: header only */}' +
     'wrap.appendChild(body);h.addEventListener("click",function(){var open=body.style.display!=="none";body.style.display=open?"none":"";ch.textContent=open?"\u25b8":"\u25be";});return wrap;}' +
-    'var lastSig="";function render(files){var sig=JSON.stringify(files.map(function(f){return f.rel+f.staged+f.code;}));if(sig===lastSig)return;lastSig=sig;groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
+    'var folderIcons={};var lastSig="";function render(files,fi){folderIcons=fi||{};var sig=JSON.stringify(files.map(function(f){return f.rel+f.staged+f.code;}))+"|"+JSON.stringify(folderIcons);if(sig===lastSig)return;lastSig=sig;groupsEl.innerHTML="";var staged=files.filter(function(f){return f.staged;});var changes=files.filter(function(f){return !f.staged;});' +
     'if(staged.length)groupsEl.appendChild(group("Staged Changes",staged,"staged"));groupsEl.appendChild(group("Changes",changes,"changes"));}' +
     'window.addEventListener("message",function(ev){var m=ev.data;if(!m)return;' +
-    ' if(m.type==="files")render(m.files||[]);' +
+    ' if(m.type==="files")render(m.files||[],m.folderIcons||{});' +
     ' if(m.type==="committing"){btn.disabled=true;setStatus("Committing\u2026",false);}' +
     ' if(m.type==="committed"){btn.disabled=false;msg.value="";setStatus("Committed \u2713",false);}' +
     ' if(m.type==="error"){btn.disabled=false;setStatus(m.message||"Error",true);} });' +
@@ -163,13 +267,24 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
 class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private timer?: ReturnType<typeof setTimeout>;
+  private iconPkg: IconPkg | null = null;
   constructor(private context: vscode.ExtensionContext) {}
   resolveWebviewView(view: vscode.WebviewView) {
     this.view = view;
     view.onDidChangeVisibility(() => { if (view.visible) void this.pushFiles(); });
-    view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media')] };
+    this.iconPkg = loadIconTheme();
+    const iconRoot = this.iconPkg ? vscode.Uri.file(this.iconPkg.roots[0]) : null;
+    view.webview.options = { enableScripts: true, localResourceRoots: iconRoot ? [vscode.Uri.joinPath(this.context.extensionUri, 'media'), iconRoot] : [vscode.Uri.joinPath(this.context.extensionUri, 'media')] };
     view.webview.html = panelHtml(view.webview, this.context.extensionUri);
     void this.pushFiles();
+    this.context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(async e => {
+      if (e.affectsConfiguration('workbench.iconTheme')) {
+        this.iconPkg = loadIconTheme();
+        const iconRoot2 = this.iconPkg ? vscode.Uri.file(this.iconPkg.roots[0]) : null;
+        if (iconRoot2) view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'media'), iconRoot2] };
+        await this.pushFiles();
+      }
+    }));
     view.webview.onDidReceiveMessage(async (m: any) => {
       if (!m) return;
       if (m.type === 'ready' || m.type === 'refresh') await this.pushFiles();
@@ -197,9 +312,26 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
   }
   async pushFiles() {
     if (!this.view) return;
+    this.iconPkg = loadIconTheme();
+    const pkg = this.iconPkg;
     const root = await this.repoRoot();
     const files = root ? await getChangedFiles(root) : [];
-    this.view.webview.postMessage({ type: 'files', files });
+    const enriched = files.map(f => ({
+      ...f,
+      iconUri: pkg ? iconForFile(pkg, this.view!.webview, f.fsPath, f.rel.split('/').pop() || f.rel) : '',
+    }));
+    const folderNames = new Set<string>();
+    for (const f of enriched) {
+      const parts = f.rel.split('/');
+      for (let d = 1; d < parts.length; d++) folderNames.add(parts.slice(0, d).join('/'));
+    }
+    const folderIcons: Record<string, string> = {};
+    if (pkg) {
+      for (const fn of folderNames) {
+        folderIcons[fn] = iconForFolder(pkg, this.view.webview, fn, true);
+      }
+    }
+    this.view.webview.postMessage({ type: 'files', files: enriched, folderIcons });
   }
   private async stageFile(fsPath: string, stage: boolean) {
     const root = await this.repoRoot();
