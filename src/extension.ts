@@ -134,13 +134,13 @@ function panelHtml(webview: vscode.Webview, extensionUri?: vscode.Uri): string {
     'var c=(f.code||"?").toUpperCase();var cls="cU";if(c==="D")cls="cD";else if(c==="A")cls="cA";else if(c==="M")cls="cM";' +
     'var m=document.createElement("span");m.className="meta "+cls;m.textContent=c;' +
     'var rel=document.createElement("span");rel.className="rel";var base=f.rel.split("/").pop();rel.textContent=base;' +
-    'row.appendChild(rel);var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.appendChild(m);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
-    'function folderRow(prefix,name,count,depth,key,staged){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(22+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);var fa=document.createElement("button");fa.className="act";fa.textContent=staged?"\\u2212":"\\u002b";fa.title=staged?"Unstage folder":"Stage folder";fa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:staged?"unstageFolder":"stageFolder",prefix:prefix});});row.appendChild(fa);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
+    'row.appendChild(rel);if(!f.staged){var disc=document.createElement("button");disc.className="act";disc.textContent="\\u21a9";disc.title="Discard changes";disc.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discard",fsPath:f.fsPath,code:f.code});});row.appendChild(disc);}var act=document.createElement("button");act.className="act";act.textContent=f.staged?"\\u2212":"\\u002b";act.title=f.staged?"Unstage":"Stage";act.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:f.staged?"unstage":"stage",fsPath:f.fsPath});});row.appendChild(act);row.appendChild(m);row.addEventListener("click",function(){vscode.postMessage({type:"open",fsPath:f.fsPath});});return row;}' +
+    'function folderRow(prefix,name,count,depth,key,staged){var row=document.createElement("div");row.className="folder";row.title=prefix;row.style.paddingLeft=(22+depth*16)+"px";var ch=document.createElement("span");ch.className="chev";var open=!collapsed[key];ch.textContent=open?"\\u25be":"\\u25b8";row.appendChild(ch);var fn=document.createElement("span");fn.className="fname";fn.textContent=name;row.appendChild(fn);if(!staged){var fd=document.createElement("button");fd.className="act";fd.textContent="\\u21a9";fd.title="Discard folder changes";fd.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discardFolder",prefix:prefix});});row.appendChild(fd);}var fa=document.createElement("button");fa.className="act";fa.textContent=staged?"\\u2212":"\\u002b";fa.title=staged?"Unstage folder":"Stage folder";fa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:staged?"unstageFolder":"stageFolder",prefix:prefix});});row.appendChild(fa);var c=document.createElement("span");c.className="fcnt";c.textContent=String(count);row.appendChild(c);var body=document.createElement("div");body.style.display=open?"":"none";row.addEventListener("click",function(){var isOpen=body.style.display!=="none";body.style.display=isOpen?"none":"";ch.textContent=isOpen?"\\u25b8":"\\u25be";collapsed[key]=isOpen;});return{row:row,body:body};}' +
     'function renderTree(list,kind,depth,prefix){var out=[];var topFiles=list.filter(function(f){return f.rel.split("/").length===depth+1;});topFiles.forEach(function(f){out.push(fileRow(f,depth));});var folders={};list.forEach(function(f){var parts=f.rel.split("/");if(parts.length>depth+1){var name=parts[depth];var key=kind+":"+(prefix?prefix+"/":"")+name;if(!folders[name])folders[name]={files:[],key:key,prefix:(prefix?prefix+"/":"")+name};folders[name].files.push(f);}});Object.keys(folders).sort().forEach(function(name){var g=folders[name];var built=folderRow(g.prefix,name,g.files.length,depth,g.key,kind==="staged");renderTree(g.files,kind,depth+1,g.prefix).forEach(function(n){built.body.appendChild(n);});out.push(built.row);out.push(built.body);});return out;}' +
     'function group(label,list,kind){var wrap=document.createElement("div");' +
     'var h=document.createElement("div");h.className="grphead";var ch=document.createElement("span");ch.className="chev";ch.textContent="\u25be";h.appendChild(ch);' +
     'var lt=document.createElement("span");lt.className="lt";lt.textContent=label;h.appendChild(lt);var acts=document.createElement("span");acts.className="acts";h.appendChild(acts);' +
-    'if(kind==="changes"&&list.length){var sa=document.createElement("button");sa.className="act";sa.textContent="\\u002b";sa.title="Stage all";sa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"stageAll"});});acts.appendChild(sa);}' +
+    'if(kind==="changes"&&list.length){var da=document.createElement("button");da.className="act";da.textContent="\\u21a9";da.title="Discard all changes";da.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"discardAllChanges"});});acts.appendChild(da);var sa=document.createElement("button");sa.className="act";sa.textContent="\\u002b";sa.title="Stage all";sa.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"stageAll"});});acts.appendChild(sa);}' +
     'if(kind==="staged"&&list.length){var ua=document.createElement("button");ua.className="act";ua.textContent="\\u2212";ua.title="Unstage all";ua.addEventListener("click",function(ev){ev.stopPropagation();vscode.postMessage({type:"unstageAll"});});acts.appendChild(ua);}' +
     'var cnt=document.createElement("span");cnt.className="cnt"+(list.length?"":" zero");cnt.textContent=String(list.length);h.appendChild(cnt);wrap.appendChild(h);' +
     'var body=document.createElement("div");if(list.length){var frag=document.createElement("div");renderTree(list,kind,0,"").forEach(function(n){frag.appendChild(n);});body.appendChild(frag);}else{/* empty group: header only */}' +
@@ -177,6 +177,9 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
       if (m.type === 'unstage' && m.fsPath) await this.stageFile(String(m.fsPath), false);
       if (m.type === 'stageFolder' && m.prefix) await this.stageFolder(String(m.prefix), true);
       if (m.type === 'unstageFolder' && m.prefix) await this.stageFolder(String(m.prefix), false);
+      if (m.type === 'discard' && m.fsPath) await this.discardChanges(String(m.fsPath), String(m.code || ''));
+      if (m.type === 'discardFolder' && m.prefix) await this.discardFolder(String(m.prefix));
+      if (m.type === 'discardAllChanges') await this.discardAllChanges();
       if (m.type === 'stageAll') await this.stageAll(true);
       if (m.type === 'unstageAll') await this.stageAll(false);
     });
@@ -212,6 +215,45 @@ class ChangedFilesViewProvider implements vscode.WebviewViewProvider {
         ? 'git add -- ' + JSON.stringify(prefix)
         : 'git restore --staged -- ' + JSON.stringify(prefix);
       await exec(cmd, { cwd: root, maxBuffer: 10 * 1024 * 1024 });
+    } catch { /* refresh shows truth */ }
+    await this.pushFiles();
+  }
+  private async discardChanges(fsPath: string, code: string) {
+    const root = await this.repoRoot();
+    if (!root) return;
+    const rel = path.relative(root, fsPath);
+    const pick = await vscode.window.showWarningMessage(
+      code === '?' ? `Discard untracked file "${rel}"? This deletes the file.` : `Discard changes to "${rel}"?`,
+      { modal: true }, 'Discard');
+    if (pick !== 'Discard') return;
+    try {
+      if (code === '?' || code === 'A') {
+        await exec('git clean -f -- ' + JSON.stringify(rel), { cwd: root, maxBuffer: 1024 * 1024 });
+      } else {
+        await exec('git restore -- ' + JSON.stringify(rel) + ' && git clean -f -- ' + JSON.stringify(rel), { cwd: root, maxBuffer: 1024 * 1024 });
+      }
+    } catch { /* refresh shows truth */ }
+    await this.pushFiles();
+  }
+  private async discardFolder(prefix: string) {
+    const root = await this.repoRoot();
+    if (!root) return;
+    const pick = await vscode.window.showWarningMessage(
+      `Discard all unstaged changes in "${prefix}"?`, { modal: true }, 'Discard');
+    if (pick !== 'Discard') return;
+    try {
+      await exec('git restore -- ' + JSON.stringify(prefix) + ' && git clean -f -- ' + JSON.stringify(prefix), { cwd: root, maxBuffer: 10 * 1024 * 1024 });
+    } catch { /* refresh shows truth */ }
+    await this.pushFiles();
+  }
+  private async discardAllChanges() {
+    const root = await this.repoRoot();
+    if (!root) return;
+    const pick = await vscode.window.showWarningMessage(
+      'Discard all unstaged changes?', { modal: true }, 'Discard');
+    if (pick !== 'Discard') return;
+    try {
+      await exec('git restore . && git clean -f', { cwd: root, maxBuffer: 10 * 1024 * 1024 });
     } catch { /* refresh shows truth */ }
     await this.pushFiles();
   }
